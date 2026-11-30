@@ -24,6 +24,7 @@ import tools.dynamia.domain.query.BeanMapEntityMapper;
 import tools.dynamia.domain.query.QueryParameters;
 import tools.dynamia.domain.services.CrudService;
 import tools.dynamia.domain.util.DomainUtils;
+import tools.dynamia.domain.util.EntityRows;
 import tools.dynamia.integration.Containers;
 import tools.dynamia.viewers.ViewDescriptor;
 import tools.dynamia.viewers.util.Viewers;
@@ -179,5 +180,13 @@ public final class EntityMapperSupport {
             }
         }
         return row;
+    }
+
+    /**
+     * Converts the rows of a list (entities and/or read-only {@link BeanMap}s) into entities with a single chunked
+     * {@code id in (...)} query. See {@link EntityRows#toEntities}.
+     */
+    public static <T> java.util.List<T> toEntities(CrudService crudService, Class<T> type, java.util.Collection<?> rows) {
+        return EntityRows.toEntities(crudService, type, rows);
     }
 }
