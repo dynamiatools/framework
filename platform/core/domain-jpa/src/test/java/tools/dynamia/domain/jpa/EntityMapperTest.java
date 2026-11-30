@@ -32,6 +32,7 @@ import tools.dynamia.commons.collect.PagedList;
 import tools.dynamia.domain.query.BeanMapEntityMapper;
 import tools.dynamia.domain.query.QueryParameters;
 import tools.dynamia.domain.services.CrudService;
+import tools.dynamia.domain.util.QueryBuilder;
 
 import java.util.List;
 
@@ -85,6 +86,22 @@ public class EntityMapperTest {
         List<?> result = crudService.find(MapperItem.class, params);
         assertEquals(1, result.size());
         return assertInstanceOf(BeanMap.class, result.get(0));
+    }
+
+    @Test
+    public void mapperDoesNotTouchRowsOfADtoBuiltByTheQuery() {
+        QueryParameters params = new QueryParameters().mapWith(new BeanMapEntityMapper(PROPS));
+        QueryBuilder qb = QueryBuilder.select(MapperItem.class, "i")
+                .customSelect("select new " + MapperItemDto.class.getName() + "(i.name)")
+                .orderBy("i.name");
+
+        List<MapperItemDto> rows = crudService.executeQuery(qb, params);
+
+        assertEquals(3, rows.size());
+        assertEquals("alpha", rows.get(0).name());
+    }
+
+    public record MapperItemDto(String name) {
     }
 
     @Test

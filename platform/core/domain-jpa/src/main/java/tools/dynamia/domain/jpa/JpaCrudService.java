@@ -615,11 +615,21 @@ public class JpaCrudService extends AbstractCrudService {
                 || (queryBuilder != null && queryBuilder.getResultType() == BeanMap.class)) {
             return result;
         }
+        Class<?> entityType = queryBuilder != null && queryBuilder.getType() != null ? queryBuilder.getType()
+                : parameters.getType();
         List mapped = new ArrayList<>(result.size());
         for (Object entity : result) {
-            mapped.add(entity != null ? mapper.map(entity) : null);
+            mapped.add(entity != null && shouldMap(mapper, entityType, entity) ? mapper.map(entity) : entity);
         }
         return mapped;
+    }
+
+    /**
+     * The automatic {@link BeanMapEntityMapper} only maps rows of the queried entity type. Rows of a projection or of a
+     * DTO built by the query itself (for example {@code select new Dto(...)}) are left as the query returned them.
+     */
+    private static boolean shouldMap(EntityMapper mapper, Class<?> entityType, Object row) {
+        return !(mapper instanceof BeanMapEntityMapper) || entityType == null || entityType.isInstance(row);
     }
 
     private List mapResultsToBeanMaps(QueryBuilder queryBuilder, List result) {
