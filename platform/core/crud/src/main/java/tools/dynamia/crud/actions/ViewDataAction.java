@@ -27,12 +27,14 @@ import tools.dynamia.commons.Messages;
 import tools.dynamia.crud.AbstractCrudAction;
 import tools.dynamia.crud.CrudActionEvent;
 import tools.dynamia.crud.CrudState;
+import tools.dynamia.crud.ViewDescriptorProperties;
 import tools.dynamia.domain.LazyLoadable;
 import tools.dynamia.domain.util.DomainUtils;
 import tools.dynamia.ui.MessageType;
 import tools.dynamia.ui.UIMessages;
 import tools.dynamia.ui.UIViews;
 import tools.dynamia.ui.ViewOptions;
+import tools.dynamia.viewers.util.Viewers;
 
 import java.io.Serializable;
 
@@ -60,9 +62,10 @@ public class ViewDataAction extends AbstractCrudAction implements ReadableOnly {
     }
 
     /**
-     * Reloads the entity with its load plan (see {@link tools.dynamia.domain.InitializeOnLoad}) and shows it. The
-     * reload is the outermost call, so the entity reaches the view fully initialized and the view runs outside any
-     * transaction.
+     * Reloads the entity and shows it. The collections to initialize are read from the {@code form} descriptor of the
+     * entity class and passed to the load, so they do not need to be annotated with
+     * {@link tools.dynamia.domain.InitializeOnLoad}. The reload is the outermost call, so the entity reaches the view
+     * fully initialized and the view runs outside any transaction.
      *
      * @param data the entity (or a read-only row) to reload and show
      */
@@ -71,10 +74,21 @@ public class ViewDataAction extends AbstractCrudAction implements ReadableOnly {
         Serializable id = DomainUtils.findEntityId(entity);
         Class entityClass = data instanceof BeanMap bm ? bm.getBeanClass() : entity.getClass();
         if (id != null) {
-            entity = crudService().load(entityClass, id);
+            entity = crudService().load(entityClass, id, collectionPaths(entityClass));
         }
 
         view(entity);
+    }
+
+    /**
+     * The collection fields of the {@code form} descriptor of the class, or none when it has no descriptor.
+     */
+    private String[] collectionPaths(Class<?> entityClass) {
+        try {
+            return ViewDescriptorProperties.collectionsOf(Viewers.findViewDescriptor(entityClass, "form"));
+        } catch (RuntimeException e) {
+            return new String[0];
+        }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

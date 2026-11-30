@@ -27,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static tools.dynamia.ui.testing.UIInteraction.Type.VIEW;
 
 /**
@@ -34,9 +36,19 @@ import static tools.dynamia.ui.testing.UIInteraction.Type.VIEW;
  */
 class ViewDataActionTest {
 
-    public static class Product {
+    public static class Product implements tools.dynamia.commons.Identifiable<Long> {
         public Long id;
         public String name;
+
+        @Override
+        public Long getId() {
+            return id;
+        }
+
+        @Override
+        public void setId(Long id) {
+            this.id = id;
+        }
     }
 
     private static CrudService service() {
@@ -60,6 +72,24 @@ class ViewDataActionTest {
 
         assertEquals(List.of(VIEW), result.types());
         assertEquals(Product.class.getName(), result.interactions().get(0).payload().get("beanClass"));
+    }
+
+    @Test
+    void reloadsTheEntityByIdPassingTheDescriptorCollections() {
+        var product = new Product();
+        product.id = 7L;
+        var reloaded = new Product();
+        reloaded.name = "Reloaded";
+        var service = service();
+        when(service.load(any(Class.class), any(java.io.Serializable.class), any(String[].class))).thenReturn(reloaded);
+
+        var result = ActionTester.of(new ViewDataAction())
+                .crud(Product.class, service)
+                .on(product)
+                .runEverywhere();
+
+        verify(service, org.mockito.Mockito.atLeastOnce()).load(Product.class, 7L, new String[0]);
+        assertEquals(List.of(VIEW), result.types());
     }
 
     @Test

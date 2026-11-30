@@ -113,6 +113,15 @@ public class ViewDescriptorPropertiesTest {
     }
 
     @Test
+    public void collectionsOfIncludesNestedCollectionPaths() {
+        var descriptor = viewDescriptor("form", TestEntity.class, false)
+                .fields(field("name"), field("parent.children"))
+                .build();
+
+        assertEquals(Arrays.asList("parent.children"), Arrays.asList(ViewDescriptorProperties.collectionsOf(descriptor)));
+    }
+
+    @Test
     public void collectionsOfIsEmptyWithoutCollectionFieldsOrDescriptor() {
         assertEquals(0, ViewDescriptorProperties.collectionsOf(descriptor()).length);
         assertEquals(0, ViewDescriptorProperties.collectionsOf(null).length);
