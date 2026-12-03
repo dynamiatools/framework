@@ -38,6 +38,8 @@ QueueMessage.of()
 
 To make work crash safe, enqueue it with a delay before doing it and `remove(queue, accountId, key)` it on success.
 
+`clearQueue(queue)` removes everything in a queue, for every account; it cannot be undone.
+
 - Delivery is at least once: handlers must be idempotent. The lease must cover the whole claimed batch.
 - Finished items are deleted, so the table only holds pending and failed work.
 - Failed attempts wait 30 s, 1 min, 2 min... up to 1 h; with no attempts left the item stays as failed until

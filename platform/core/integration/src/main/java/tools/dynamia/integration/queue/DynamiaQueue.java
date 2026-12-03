@@ -44,6 +44,14 @@ public interface DynamiaQueue {
     boolean remove(String queue, long accountId, String key);
 
     /**
+     * Removes every item of a queue, waiting, being processed or failed. It cannot be undone. It takes part in the
+     * current transaction, if any.
+     *
+     * @return the number of items removed
+     */
+    int clearQueue(String queue);
+
+    /**
      * Makes the failed items of a queue available again.
      *
      * @return the number of items

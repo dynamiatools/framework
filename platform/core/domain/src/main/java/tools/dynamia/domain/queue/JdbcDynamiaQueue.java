@@ -121,6 +121,18 @@ public class JdbcDynamiaQueue implements DynamiaQueue {
     }
 
     @Override
+    public int clearQueue(String queue) {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            return update(connection, "DELETE FROM dyn_queue WHERE queue_name = ?", queue);
+        } catch (SQLException e) {
+            throw new JdbcException("Cannot clear " + queue, e);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    @Override
     public boolean remove(String queue, long accountId, String key) {
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {

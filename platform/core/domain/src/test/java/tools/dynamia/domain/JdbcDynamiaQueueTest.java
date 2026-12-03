@@ -121,6 +121,18 @@ class JdbcDynamiaQueueTest {
     }
 
     @Test
+    void clearQueueEmptiesOnlyThatQueue() {
+        queue.enqueue(QueueMessage.of("invoices", 7, "1", null));
+        queue.enqueue(QueueMessage.of("invoices", 8, "2", null));
+        queue.enqueue(QueueMessage.of("mail", 7, "1", null));
+        queue.claim("invoices", 1, LEASE);
+
+        assertEquals(2, queue.clearQueue("invoices"));
+        assertEquals(new QueueStats(0, 0), queue.stats("invoices"));
+        assertEquals(new QueueStats(1, 0), queue.stats("mail"));
+    }
+
+    @Test
     void duplicatesDoNotBreakTheCallerTransaction() {
         var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
 
