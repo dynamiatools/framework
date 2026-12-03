@@ -19,4 +19,5 @@ open module tools.dynamia.domain {
     exports tools.dynamia.domain.contraints;
     exports tools.dynamia.domain.jdbc;
     exports tools.dynamia.domain.notifications;
+    exports tools.dynamia.domain.queue;
 }
