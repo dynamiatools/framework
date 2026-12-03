@@ -17,6 +17,7 @@
 
 package tools.dynamia.modules.saas.services.impl;
 
+import tools.dynamia.domain.AutoEvictEntityCacheCrudListener;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.Cacheable;
@@ -533,7 +534,7 @@ public class AccountServiceImpl implements AccountService, ApplicationListener<C
     }
 
     @Override
-    @Cacheable(key = "'AccountIdByName-'+#name")
+    @Cacheable(key = "'AccountByName-'+#name")
     public Account getAccountByName(String name) {
         return crudService.findSingle(Account.class,
                 QueryParameters.with("name", QueryConditions.eq(name)));
@@ -567,13 +568,12 @@ public class AccountServiceImpl implements AccountService, ApplicationListener<C
     @Override
     public void clearCache(Long accountId, String accountDomain) {
         if (accountId != null) {
-            CacheManagerUtils.evict(AccountConfig.CACHE_NAME, "Account-" + accountId);
-            CacheManagerUtils.evict(AccountConfig.CACHE_NAME, "AccountsDetails-" + accountId);
-            CacheManagerUtils.evict(AccountConfig.CACHE_NAME, "AccountPrintingEnabled-" + accountId);
-            CacheManagerUtils.evict(AccountConfig.CACHE_NAME, "AccountStatus-" + accountId);
+            AccountConfig.idCacheKeys(accountId).forEach(key -> CacheManagerUtils.evict(AccountConfig.CACHE_NAME, key));
+            // domain and name keys of the stored account, whatever domain the caller passed
+            AutoEvictEntityCacheCrudListener.clearEntityCache(crudService.find(Account.class, accountId));
         }
-        if (accountDomain != null) {
-            CacheManagerUtils.evict(AccountConfig.CACHE_NAME, "AccountByDomain-" + accountDomain);
+        if (accountDomain != null && !accountDomain.isBlank()) {
+            AccountConfig.domainCacheKeys(accountDomain).forEach(key -> CacheManagerUtils.evict(AccountConfig.CACHE_NAME, key));
         }
     }
 
