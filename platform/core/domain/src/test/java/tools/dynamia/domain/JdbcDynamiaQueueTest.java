@@ -106,6 +106,8 @@ class JdbcDynamiaQueueTest {
         assertEquals(QueueMessage.of("q", 0, "k", "p"), QueueMessage.of("q", "k", "p"));
         assertEquals(QueueMessage.of("q", 7, null, "p"), QueueMessage.of("q", 7, "p"));
         assertEquals(base, QueueMessage.of("q").withAccount(7).withKey("k").withPayload("p"));
+        assertEquals(base, QueueMessage.of().withQueue("q").withAccount(7).withKey("k").withPayload("p"));
+        assertEquals(QueueMessage.DEFAULT_QUEUE, QueueMessage.of().queue());
     }
 
     @Test

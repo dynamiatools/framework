@@ -26,6 +26,14 @@ QueueMessage.of("mail", payload);                // no account, no key
 QueueMessage.of("mail", "welcome-15", payload);  // no account, with key
 QueueMessage.of("einvoice", accountId, payload); // account, no key
 QueueMessage.of("mail").withKey("k").withDelay(Duration.ofMinutes(5));
+
+// or everything step by step; without withQueue it goes to the "default" queue
+QueueMessage.of()
+        .withQueue("einvoice")
+        .withAccount(accountId)
+        .withKey(saleId)
+        .withPayload(json)
+        .withMaxAttempts(10);
 ```
 
 - Delivery is at least once: handlers must be idempotent. The lease must cover the whole claimed batch.

@@ -16,6 +16,7 @@ import java.util.Objects;
 public record QueueMessage(String queue, long accountId, String key, String payload, Duration delay, int maxAttempts) {
 
     public static final int DEFAULT_MAX_ATTEMPTS = 5;
+    public static final String DEFAULT_QUEUE = "default";
 
     public QueueMessage {
         Objects.requireNonNull(queue, "queue");
@@ -29,6 +30,15 @@ public record QueueMessage(String queue, long accountId, String key, String payl
             throw new IllegalArgumentException("maxAttempts must be at least 1");
         }
         delay = delay != null ? delay : Duration.ZERO;
+    }
+
+    /**
+     * Starting point to set everything with the {@code withXxx} methods.
+     *
+     * @return an empty message for {@link #DEFAULT_QUEUE}
+     */
+    public static QueueMessage of() {
+        return of(DEFAULT_QUEUE);
     }
 
     /**
@@ -64,6 +74,13 @@ public record QueueMessage(String queue, long accountId, String key, String payl
      */
     public static QueueMessage of(String queue, long accountId, String key, String payload) {
         return new QueueMessage(queue, accountId, key, payload, Duration.ZERO, DEFAULT_MAX_ATTEMPTS);
+    }
+
+    /**
+     * @return a copy for the given queue
+     */
+    public QueueMessage withQueue(String queue) {
+        return new QueueMessage(queue, accountId, key, payload, delay, maxAttempts);
     }
 
     /**
