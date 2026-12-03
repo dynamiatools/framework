@@ -32,10 +32,59 @@ public record QueueMessage(String queue, long accountId, String key, String payl
     }
 
     /**
+     * @return a signal without account, key or payload
+     */
+    public static QueueMessage of(String queue) {
+        return of(queue, 0, null, null);
+    }
+
+    /**
+     * @return a message without account or key
+     */
+    public static QueueMessage of(String queue, String payload) {
+        return of(queue, 0, null, payload);
+    }
+
+    /**
+     * @return a message without account, not repeated while another with the same key waits
+     */
+    public static QueueMessage of(String queue, String key, String payload) {
+        return of(queue, 0, key, payload);
+    }
+
+    /**
+     * @return a message of an account, without key
+     */
+    public static QueueMessage of(String queue, long accountId, String payload) {
+        return of(queue, accountId, null, payload);
+    }
+
+    /**
      * @return a message without delay and with {@link #DEFAULT_MAX_ATTEMPTS}
      */
     public static QueueMessage of(String queue, long accountId, String key, String payload) {
         return new QueueMessage(queue, accountId, key, payload, Duration.ZERO, DEFAULT_MAX_ATTEMPTS);
+    }
+
+    /**
+     * @return a copy owned by the given account
+     */
+    public QueueMessage withAccount(long accountId) {
+        return new QueueMessage(queue, accountId, key, payload, delay, maxAttempts);
+    }
+
+    /**
+     * @return a copy with the given key
+     */
+    public QueueMessage withKey(String key) {
+        return new QueueMessage(queue, accountId, key, payload, delay, maxAttempts);
+    }
+
+    /**
+     * @return a copy with the given payload
+     */
+    public QueueMessage withPayload(String payload) {
+        return new QueueMessage(queue, accountId, key, payload, delay, maxAttempts);
     }
 
     /**

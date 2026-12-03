@@ -98,6 +98,17 @@ class JdbcDynamiaQueueTest {
     }
 
     @Test
+    void shortFactoriesPutEachValueInItsPlace() {
+        var base = QueueMessage.of("q", 7, "k", "p");
+
+        assertEquals(QueueMessage.of("q", 0, null, null), QueueMessage.of("q"));
+        assertEquals(QueueMessage.of("q", 0, null, "p"), QueueMessage.of("q", "p"));
+        assertEquals(QueueMessage.of("q", 0, "k", "p"), QueueMessage.of("q", "k", "p"));
+        assertEquals(QueueMessage.of("q", 7, null, "p"), QueueMessage.of("q", 7, "p"));
+        assertEquals(base, QueueMessage.of("q").withAccount(7).withKey("k").withPayload("p"));
+    }
+
+    @Test
     void duplicatesDoNotBreakTheCallerTransaction() {
         var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
 

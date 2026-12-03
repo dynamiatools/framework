@@ -18,6 +18,16 @@ queue.enqueue(QueueMessage.of("einvoice", accountId, saleId.toString(), null));
 queue.process("einvoice", 20, Duration.ofMinutes(10), item -> send(item));
 ```
 
+Shorter forms for messages without account or key:
+
+```java
+QueueMessage.of("cleanup");                      // just a signal
+QueueMessage.of("mail", payload);                // no account, no key
+QueueMessage.of("mail", "welcome-15", payload);  // no account, with key
+QueueMessage.of("einvoice", accountId, payload); // account, no key
+QueueMessage.of("mail").withKey("k").withDelay(Duration.ofMinutes(5));
+```
+
 - Delivery is at least once: handlers must be idempotent. The lease must cover the whole claimed batch.
 - Finished items are deleted, so the table only holds pending and failed work.
 - Failed attempts wait 30 s, 1 min, 2 min... up to 1 h; with no attempts left the item stays as failed until
