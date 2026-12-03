@@ -26,7 +26,7 @@
     <parent>
         <groupId>tools.dynamia</groupId>
         <artifactId>tools.dynamia.parent</artifactId>
-        <version>26.11.7</version>
+        <version>26.12.0</version>
         <relativePath>../../../pom.xml</relativePath>
     </parent>
     <name>DynamiaTools - Domain</name>
@@ -112,6 +112,12 @@
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
 

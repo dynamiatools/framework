@@ -333,7 +333,7 @@ public class AccountServiceAPIImpl extends AbstractService implements AccountSer
     }
 
     @Override
-    @Cacheable(key = "'AccountByDomain-'+#domain")
+    @Cacheable(key = "'AccountIdByAnyDomain-'+#domain")
     public Long getAccountIdByDomain(String domain) {
         if (domain == null) {
             return null;

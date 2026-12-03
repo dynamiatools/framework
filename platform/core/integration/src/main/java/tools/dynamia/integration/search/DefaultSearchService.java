@@ -17,7 +17,6 @@
 package tools.dynamia.integration.search;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import tools.dynamia.integration.Containers;
 import tools.dynamia.integration.RequestSender;
@@ -41,7 +40,7 @@ public class DefaultSearchService implements SearchService {
      * String)
      */
     @Override
-    @Cacheable("globalSearch")
+    // not cached: the key would be the query alone, so users and tenants would share each other's results
     public List<SearchResult> search(String query) {
         return search(query, DEFAULT_MAX_RESULT);
     }
@@ -54,7 +53,6 @@ public class DefaultSearchService implements SearchService {
      * String, int)
      */
     @Override
-    @Cacheable("globalSearch")
     public List<SearchResult> search(String query, int maxResult) {
         List<SearchResult> results = new ArrayList<>();
         int counter = 0;

@@ -33,3 +33,6 @@ coverage/
 *.local
 *.tsbuildinfo
 .vs/
+
+# OpenIDEA project settings
+.openidea/

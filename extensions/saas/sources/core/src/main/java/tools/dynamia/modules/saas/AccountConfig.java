@@ -17,6 +17,7 @@
 
 package tools.dynamia.modules.saas;
 
+import java.util.ArrayList;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.dynamia.domain.AutoEvictEntityCacheCrudListener;
@@ -32,17 +33,40 @@ public class AccountConfig {
     public static final String CACHE_NAME = "saas";
 
     static {
-        AutoEvictEntityCacheCrudListener.register(CACHE_NAME, Account.class, account -> List.of(
-                "Account-" + account.getId(),
-                "AccountDTO-" + account.getId(),
-                "AccountByDomain-" + account.getSubdomain(),
-                "AccountIdByDomain-" + account.getSubdomain(),
-                "AccountByCustomDomain-" + account.getCustomDomain(),
-                "AccountIdByCustomDomain-" + account.getCustomDomain(),
-                "AccountByName-" + account.getName(),
-                "AccountsDetails-" + account.getId(),
-                "AccountStatus-" + account.getId()
+        AutoEvictEntityCacheCrudListener.register(CACHE_NAME, Account.class, account -> {
+            var keys = new ArrayList<>(idCacheKeys(account.getId()));
+            keys.addAll(domainCacheKeys(account.getSubdomain()));
+            keys.addAll(domainCacheKeys(account.getCustomDomain()));
+            keys.add("AccountByName-" + account.getName());
+            keys.add("SystemAccount");
+            return keys;
+        });
+        AutoEvictEntityCacheCrudListener.register(CACHE_NAME, AccountFeature.class, feature -> List.of(
+                "AccountFeature-" + (feature.getAccount() != null ? feature.getAccount().getId() : null) + "-" + feature.getProviderId(),
+                "AccountsByFeatured-" + feature.getProviderId()
         ));
+    }
+
+    /**
+     * Cache keys that depend only on the account id
+     */
+    public static List<String> idCacheKeys(Long accountId) {
+        return List.of("Account-" + accountId,
+                "AccountDTO-" + accountId,
+                "AccountsDetails-" + accountId,
+                "AccountStatus-" + accountId,
+                "AccountPrintingEnabled-" + accountId);
+    }
+
+    /**
+     * Cache keys that depend on a subdomain or custom domain
+     */
+    public static List<String> domainCacheKeys(String domain) {
+        return List.of("AccountByDomain-" + domain,
+                "AccountIdByDomain-" + domain,
+                "AccountIdByAnyDomain-" + domain,
+                "AccountByCustomDomain-" + domain,
+                "AccountIdByCustomDomain-" + domain);
     }
 
     @Bean

@@ -18,6 +18,7 @@
 
 package tools.dynamia.modules.entityfile.service.impl;
 
+import tools.dynamia.domain.AutoEvictEntityCacheCrudListener;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -60,6 +61,12 @@ import java.util.Optional;
 @Service
 @CacheConfig(cacheNames = "entity-files")
 public class EntityFileServiceImpl implements EntityFileService {
+
+    static {
+        // getEntityFile(uuid) is cached with the uuid as key
+        AutoEvictEntityCacheCrudListener.register("entity-files", EntityFile.class,
+                file -> file.getUuid() != null ? List.of(file.getUuid()) : List.of());
+    }
 
     @Autowired
     private Parameters appParams;
