@@ -36,6 +36,14 @@ public interface DynamiaQueue {
     void fail(QueueItem item, String error);
 
     /**
+     * Removes the item with the given key, waiting or failed, for work that no longer needs to be done. It takes part
+     * in the current transaction, if any.
+     *
+     * @return false if there was no such item
+     */
+    boolean remove(String queue, long accountId, String key);
+
+    /**
      * Makes the failed items of a queue available again.
      *
      * @return the number of items

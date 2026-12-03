@@ -111,6 +111,16 @@ class JdbcDynamiaQueueTest {
     }
 
     @Test
+    void removeTakesOutOnlyTheItemOfThatAccountAndKey() {
+        queue.enqueue(QueueMessage.of("invoices", 7, "1", null));
+        queue.enqueue(QueueMessage.of("invoices", 8, "1", null));
+
+        assertTrue(queue.remove("invoices", 7, "1"));
+        assertFalse(queue.remove("invoices", 7, "1"));
+        assertEquals(new QueueStats(1, 0), queue.stats("invoices"));
+    }
+
+    @Test
     void duplicatesDoNotBreakTheCallerTransaction() {
         var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
 

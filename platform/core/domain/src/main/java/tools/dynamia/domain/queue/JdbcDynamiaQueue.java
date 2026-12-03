@@ -121,6 +121,19 @@ public class JdbcDynamiaQueue implements DynamiaQueue {
     }
 
     @Override
+    public boolean remove(String queue, long accountId, String key) {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            return update(connection, "DELETE FROM dyn_queue WHERE queue_name = ? AND account_id = ? AND dedup_key = ?",
+                    queue, accountId, key) > 0;
+        } catch (SQLException e) {
+            throw new JdbcException("Cannot remove from " + queue, e);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    @Override
     public List<QueueItem> claim(String queue, int limit, Duration lease) {
         if (limit < 1) {
             return List.of();
