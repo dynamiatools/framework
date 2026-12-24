@@ -2,7 +2,7 @@
 
 import { ref, shallowRef, onMounted } from 'vue';
 import type { Ref } from 'vue';
-import type { NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
+import type { ActionMetadata, NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
 import type { TreeNode } from '@dynamia-tools/ui-core';
 import { CrudPageResolver } from '@dynamia-tools/ui-core';
 import { VueCrudView } from '../views/VueCrudView.js';
@@ -11,6 +11,7 @@ import { useConfirm } from './useConfirm.js';
 import { useToast } from './useToast.js';
 import { useInput } from './useInput.js';
 import { useFormDialog } from './useFormDialog.js';
+import { isCreateCrudAction, isDeleteCrudAction, isEditCrudAction } from '../actions/crudActionUtils.js';
 import { dispatchCrudDelete, dispatchCrudSave } from '../actions/crudActionDispatch.js';
 import { toQuerySpec, toRestQuery } from '../actions/crudQuery.js';
 
@@ -89,9 +90,13 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const dataSetDescriptor =
         (context as { dataSetDescriptor?: typeof context.descriptor }).dataSetDescriptor
         ?? context.descriptor;
+      // Without server actions only the actions this client runs itself are offered.
+      const viewMetadata = options.useServerActions === false
+        ? { ...context.entityMetadata, actions: (context.entityMetadata.actions ?? []).filter(isLocalCrudAction) }
+        : context.entityMetadata;
       const crudView = new VueCrudView(
         context.descriptor,
-        context.entityMetadata,
+        viewMetadata,
         context.formDescriptor,
         dataSetDescriptor,
       );
@@ -221,6 +226,11 @@ export function useCrudPage(options: UseCrudPageOptions) {
     /** Re-run full initialization (re-fetches metadata and first page) */
     reload,
   };
+}
+
+function isLocalCrudAction(action: ActionMetadata): boolean {
+  return isCreateCrudAction(action) || isEditCrudAction(action) || isDeleteCrudAction(action)
+    || action.renderer === 'find' || action.renderer === 'filters';
 }
 
 /** A validation error of the server (422) names the property: show its message under that field. */
