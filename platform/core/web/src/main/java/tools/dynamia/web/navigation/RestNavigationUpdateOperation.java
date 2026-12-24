@@ -16,6 +16,7 @@
  */
 package tools.dynamia.web.navigation;
 
+import tools.dynamia.viewers.JsonViewDescriptorSerializer;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import tools.dynamia.commons.ObjectOperations;
@@ -78,23 +79,21 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
         ctx.verifyOperation(page, RestNavigationAuthorizer.Operation.UPDATE);
         Class entityClass = page.getEntityClass();
 
-        @SuppressWarnings("unchecked") final Object entity = ctx.getCrudService().find(entityClass, id);
-        if (entity == null) {
-            throw new PageNotFoundException(entityClass.getSimpleName() + " with id " + id + " not found");
-        }
+        final Object entity = ctx.findInScope(page, id);
 
         ViewDescriptor descriptor = RestNavigationContext.getJsonFormDescriptor(entityClass, true);
         try {
             JsonNode node = StringPojoParser.createJsonMapper().readTree(jsonData);
             node.properties().forEach(entry -> {
                 Field field = descriptor.getField(entry.getKey());
-                if (field != null) {
+                if (field != null && !JsonViewDescriptorDeserializer.isTenantField(field.getName()) && !keepsSecret(field, entry.getValue())) {
                     var info = field.getPropertyInfo();
                     if (info != null && info.isCollection()) {
                         JsonViewDescriptorDeserializer.applyCollectionPatch(entity, info, entry.getValue());
                         return;
                     }
-                    Object fieldValue = JsonViewDescriptorDeserializer.getNodeValue(info, entry.getValue());
+                    var format = field.getParams().get("format");
+                    Object fieldValue = JsonViewDescriptorDeserializer.getNodeValue(info, entry.getValue(), format != null ? format.toString() : null);
                     ObjectOperations.invokeSetMethod(entity, info, fieldValue);
                 }
             });
@@ -103,5 +102,11 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
         }
 
         return RestNavigationContext.buildJsonResponse(descriptor, ctx.getCrudService().update(entity), "Updated Successfully");
+    }
+    /**
+     * A write-only field is never sent to the client, so a blank value in the patch means "not changed".
+     */
+    private static boolean keepsSecret(Field field, JsonNode value) {
+        return JsonViewDescriptorSerializer.isWriteOnly(field) && (value.isNull() || "".equals(value.asString("")));
     }
 }

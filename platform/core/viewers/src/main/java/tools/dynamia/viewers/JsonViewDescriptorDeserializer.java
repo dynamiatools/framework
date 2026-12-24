@@ -19,19 +19,27 @@ package tools.dynamia.viewers;
 
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import tools.dynamia.commons.DateTimeUtils;
 import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.logger.LoggingService;
 import tools.dynamia.commons.logger.SLF4JLoggingService;
 import tools.dynamia.commons.reflect.PropertyInfo;
 import tools.dynamia.commons.reflect.ReflectionException;
+import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.util.DomainUtils;
 import tools.dynamia.viewers.util.Viewers;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.util.StdDateFormat;
 
 import java.math.BigDecimal;
+import java.text.ParsePosition;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.Temporal;
+import java.time.temporal.TemporalAccessor;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -57,6 +65,10 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
         TYPE_EXTRACTORS.put(BigDecimal.class, JsonNode::decimalValue);
         TYPE_EXTRACTORS.put(Boolean.class, JsonNode::asBoolean);
         TYPE_EXTRACTORS.put(boolean.class, JsonNode::asBoolean);
+        TYPE_EXTRACTORS.put(Short.class, node -> (short) node.intValue());
+        TYPE_EXTRACTORS.put(short.class, node -> (short) node.intValue());
+        TYPE_EXTRACTORS.put(java.math.BigInteger.class, JsonNode::bigIntegerValue);
+        TYPE_EXTRACTORS.put(java.util.UUID.class, node -> java.util.UUID.fromString(node.stringValue()));
     }
 
     public JsonViewDescriptorDeserializer(ViewDescriptor viewDescriptor) {
@@ -99,7 +111,7 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
             } else {
                 Field field = groupFields.getFirst();
                 PropertyInfo fieldInfo = field.getPropertyInfo();
-                if (fieldInfo == null || fieldInfo.isAnnotationPresent(JsonIgnore.class)) {
+                if (fieldInfo == null || fieldInfo.isAnnotationPresent(JsonIgnore.class) || isTenantField(field.getName())) {
                     continue;
                 }
                 JsonNode fieldNode = node.get(field.getName());
@@ -109,7 +121,7 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
                 if (fieldInfo.isCollection()) {
                     processCollectionField(object, field, fieldInfo, fieldNode, type);
                 } else {
-                    setSimpleField(object, field.getName(), fieldInfo, fieldNode);
+                    setSimpleField(object, field, fieldInfo, fieldNode);
                 }
             }
         }
@@ -168,7 +180,7 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
             if (leafNode == null) {
                 continue;
             }
-            Object fieldValue = getNodeValue(fieldInfo, leafNode);
+            Object fieldValue = getNodeValue(fieldInfo, leafNode, formatOf(field));
             try {
                 // invokeSetMethod supports dot-notation and auto-creates null intermediate objects
                 ObjectOperations.invokeSetMethod(object, fullName, fieldValue);
@@ -259,8 +271,9 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
                 : ObjectOperations.findParentPropertyName(parentType, fieldInfo.getGenericType());
     }
 
-    private void setSimpleField(Object object, String fieldName, PropertyInfo fieldInfo, JsonNode fieldNode) {
-        Object fieldValue = getNodeValue(fieldInfo, fieldNode);
+    private void setSimpleField(Object object, Field field, PropertyInfo fieldInfo, JsonNode fieldNode) {
+        String fieldName = field.getName();
+        Object fieldValue = getNodeValue(fieldInfo, fieldNode, formatOf(field));
         try {
             ObjectOperations.invokeSetMethod(object, fieldName, fieldValue);
         } catch (ReflectionException e) {
@@ -314,11 +327,114 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
         return annotations.stream().anyMatch(a -> "ManyToMany".equals(a.annotationType().getSimpleName()));
     }
 
+    /**
+     * The account of an entity is set by the server, never by the client of the API.
+     */
+    public static boolean isTenantField(String name) {
+        return "accountId".equals(name);
+    }
+
+    private static String formatOf(Field field) {
+        Object format = field.getParams().get("format");
+        return format != null ? format.toString() : null;
+    }
+
     public static Object getNodeValue(PropertyInfo fieldInfo, JsonNode fieldNode) {
-        if (DomainUtils.isEntity(fieldInfo.getType()) && fieldNode.get("id") != null) {
-            return DomainUtils.lookupCrudService().find(fieldInfo.getType(), fieldNode.get("id").asLong());
+        return getNodeValue(fieldInfo, fieldNode, null);
+    }
+
+    /**
+     * Converts a JSON value into the type of the property. A JSON null clears the property.
+     *
+     * @param format the date or time pattern of the field, when it is not written in ISO 8601
+     * @throws ValidationError if the value cannot be converted, so a value is never silently replaced by null
+     */
+    public static Object getNodeValue(PropertyInfo fieldInfo, JsonNode fieldNode, String format) {
+        Class<?> type = fieldInfo.getType();
+        if (fieldNode.isNull()) {
+            return null;
         }
-        Function<JsonNode, Object> extractor = TYPE_EXTRACTORS.get(fieldInfo.getType());
-        return extractor != null ? extractor.apply(fieldNode) : null;
+        try {
+            if (DomainUtils.isEntity(type)) {
+                JsonNode id = fieldNode.get("id");
+                if (id == null || id.isNull()) {
+                    return null;
+                }
+                Object reference = DomainUtils.lookupCrudService().find(type, id.asLong());
+                if (reference == null) {
+                    throw new ValidationError("Invalid reference for " + fieldInfo.getName());
+                }
+                return reference;
+            }
+            Function<JsonNode, Object> extractor = TYPE_EXTRACTORS.get(type);
+            if (extractor != null) {
+                return extractor.apply(fieldNode);
+            }
+            if (type.isEnum() || Temporal.class.isAssignableFrom(type) || Date.class.isAssignableFrom(type)) {
+                String text = fieldNode.stringValue();
+                return text == null || text.isBlank() ? null : parseText(type, text, format);
+            }
+        } catch (ValidationError e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ValidationError("Invalid value for " + fieldInfo.getName());
+        }
+        throw new ValidationError("Field " + fieldInfo.getName() + " cannot be written");
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object parseText(Class<?> type, String text, String format) {
+        if (type.isEnum()) {
+            return Enum.valueOf((Class) type, text);
+        }
+        DateTimeFormatter formatter = format != null && !format.isBlank() && !List.of("date", "time", "basic", "full").contains(format)
+                ? DateTimeUtils.getFormatter(format) : null;
+        if (type == LocalDate.class) {
+            return formatter != null ? LocalDate.parse(text, formatter) : LocalDate.parse(text);
+        }
+        if (type == LocalDateTime.class) {
+            return formatter != null ? LocalDateTime.parse(text, formatter) : LocalDateTime.parse(text);
+        }
+        if (type == LocalTime.class) {
+            return formatter != null ? LocalTime.parse(text, formatter) : LocalTime.parse(text);
+        }
+        if (type == Instant.class) {
+            return Instant.parse(text);
+        }
+        if (type == OffsetDateTime.class) {
+            return OffsetDateTime.parse(text);
+        }
+        if (type == ZonedDateTime.class) {
+            return ZonedDateTime.parse(text);
+        }
+        if (type == Date.class) {
+            return parseDate(text, formatter);
+        }
+        throw new ValidationError("Unsupported date type " + type.getSimpleName());
+    }
+
+    /**
+     * Reads the formats the serializer writes: yyyy-MM-dd, yyyy-MM-ddTHH:mm:ss, HH:mm:ss, ISO with offset, or the field pattern.
+     */
+    private static Date parseDate(String text, DateTimeFormatter formatter) {
+        ZoneId zone = ZoneId.systemDefault();
+        if (formatter != null) {
+            TemporalAccessor parsed = formatter.parseBest(text, ZonedDateTime::from, LocalDateTime::from, LocalDate::from);
+            if (parsed instanceof ZonedDateTime zoned) {
+                return Date.from(zoned.toInstant());
+            }
+            LocalDateTime dateTime = parsed instanceof LocalDateTime value ? value : ((LocalDate) parsed).atStartOfDay();
+            return Date.from(dateTime.atZone(zone).toInstant());
+        }
+        if (text.length() == 10) {
+            return Date.from(LocalDate.parse(text).atStartOfDay(zone).toInstant());
+        }
+        if (text.length() == 8 && text.charAt(2) == ':') {
+            return Date.from(LocalTime.parse(text).atDate(LocalDate.EPOCH).atZone(zone).toInstant());
+        }
+        if (text.endsWith("Z") || text.lastIndexOf('+') > 10 || text.lastIndexOf('-') > 10) {
+            return Date.from(new StdDateFormat().parse(text, new ParsePosition(0)).toInstant());
+        }
+        return Date.from(LocalDateTime.parse(text).atZone(zone).toInstant());
     }
 }

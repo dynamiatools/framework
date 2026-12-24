@@ -16,6 +16,8 @@
  */
 package tools.dynamia.web.navigation;
 
+import tools.dynamia.domain.util.QueryBuilder;
+import tools.dynamia.domain.query.QueryParameters;
 import tools.dynamia.navigation.NavigationNotAllowedException;
 import tools.dynamia.integration.Containers;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -146,6 +148,38 @@ public class RestNavigationContext {
             return crudPage;
         }
         throw new PageNotFoundException("Invalid Path " + path);
+    }
+
+    /**
+     * Loads an entity by id only if the list of the page can show it: the {@code queryParameters} of the page and the conditions of the
+     * table descriptor apply to reads, updates and deletes by id too.
+     *
+     * @throws PageNotFoundException if there is no such entity in the scope of the page
+     */
+    public Object findInScope(CrudPage page, Long id) {
+        Class entityClass = page.getEntityClass();
+        QueryBuilder query = QueryBuilder.select().from(entityClass, "e");
+        QueryParameters pageParams = (QueryParameters) page.getAttribute("queryParameters");
+        if (pageParams != null) {
+            query.where(pageParams.clone());
+        }
+        ViewDescriptor tableDescriptor = getJsonTableDescriptor(entityClass);
+        if (tableDescriptor != null) {
+            RestNavigationQuerySupport.parseConditions(query, tableDescriptor);
+        }
+
+        Object result;
+        if (pageParams == null && (tableDescriptor == null || !tableDescriptor.getParams().containsKey("conditions"))) {
+            result = crudService.find(entityClass, id);
+        } else {
+            query.and("e.id = " + id.longValue());
+            var found = crudService.executeQuery(query);
+            result = found.isEmpty() ? null : found.getFirst();
+        }
+        if (result == null) {
+            throw new PageNotFoundException(entityClass.getSimpleName() + " with id " + id + " not found");
+        }
+        return result;
     }
 
     /**

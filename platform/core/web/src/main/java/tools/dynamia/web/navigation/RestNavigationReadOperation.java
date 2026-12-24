@@ -208,10 +208,7 @@ public class RestNavigationReadOperation {
             return metadata;
         }
 
-        @SuppressWarnings("unchecked") Object result = ctx.getCrudService().find(entityClass, id);
-        if (result == null) {
-            throw new PageNotFoundException(entityClass.getSimpleName() + " with id " + id + " not found");
-        }
+        Object result = ctx.findInScope(page, id);
 
         return RestNavigationContext.buildJsonResponse(descriptor, result, "OK");
     }

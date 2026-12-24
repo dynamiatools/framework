@@ -57,10 +57,7 @@ public class RestNavigationDeleteOperation {
         ctx.verifyOperation(page, RestNavigationAuthorizer.Operation.DELETE);
         Class entityClass = page.getEntityClass();
 
-        Object result = ctx.getCrudService().find(entityClass, id);
-        if (result == null) {
-            throw new PageNotFoundException(entityClass.getSimpleName() + " with id " + id + " not found");
-        }
+        Object result = ctx.findInScope(page, id);
 
         ctx.getCrudService().delete(entityClass, id);
         return RestNavigationContext.buildJsonResponse(RestNavigationContext.getJsonFormDescriptor(entityClass), result, "Deleted Successfully");

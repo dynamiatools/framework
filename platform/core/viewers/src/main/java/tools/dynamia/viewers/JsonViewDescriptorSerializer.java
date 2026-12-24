@@ -331,8 +331,15 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
         }
     }
 
+    /**
+     * A field with the param {@code writeOnly: true} (a password or secret key) is accepted on writes and never serialized.
+     */
+    public static boolean isWriteOnly(Field field) {
+        return "true".equals(String.valueOf(field.getParams().get("writeOnly")));
+    }
+
     private boolean isSerializable(Field field, PropertyInfo fieldInfo) {
-        if (!field.isVisible()) {
+        if (!field.isVisible() || isWriteOnly(field)) {
             return false;
         }
 
