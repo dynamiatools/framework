@@ -80,7 +80,7 @@ export { useFormDialog } from './composables/useFormDialog.js';
 export type { UseFormDialogReturn } from './composables/useFormDialog.js';
 
 // ── Plugin ─────────────────────────────────────────────────────────────────
-export { DynamiaVue } from './plugin.js';
+export { DynamiaVue, registerDynamiaRenderers } from './plugin.js';
 export type { DynamiaVueOptions } from './plugin.js';
 
 // ── Global component type augmentation (Volar / vue-tsc) ──────────────────

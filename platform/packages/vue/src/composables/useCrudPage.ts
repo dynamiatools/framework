@@ -6,6 +6,7 @@ import type { NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
 import type { TreeNode } from '@dynamia-tools/ui-core';
 import { CrudPageResolver } from '@dynamia-tools/ui-core';
 import { VueCrudView } from '../views/VueCrudView.js';
+import { confirmManager } from '@dynamia-tools/ui-core';
 import { useConfirm } from './useConfirm.js';
 import { useToast } from './useToast.js';
 import { useInput } from './useInput.js';
@@ -19,6 +20,13 @@ export interface UseCrudPageOptions {
   node: NavigationNode;
   /** DynamiaClient instance used for all API calls */
   client: DynamiaClient;
+  /**
+   * Whether save and delete go through the entity's server actions when it has them (default). With `false` they always use
+   * the REST CRUD resource of the page, which applies the page permissions; delete asks for confirmation here.
+   */
+  useServerActions?: boolean;
+  /** Question asked before deleting when server actions are not used */
+  confirmDeleteMessage?: string;
 }
 
 /**
@@ -137,7 +145,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const dispatchCtx = {
         client,
         api,
-        entityMetadata: context.entityMetadata,
+        entityMetadata: options.useServerActions === false ? null : context.entityMetadata,
         entityClass: context.entityClass,
         handlers: { confirm, showToast, prompt, showFormDialog },
       };
@@ -163,6 +171,8 @@ export function useCrudPage(options: UseCrudPageOptions) {
         const rec = entity as Record<string, unknown>;
         const id = rec['id'] as string | number | undefined;
         const remove = async () => {
+          if (options.useServerActions === false
+            && !(await confirmManager.confirm({ message: options.confirmDeleteMessage ?? 'Delete this record?' }))) return;
           crudView.isLoading.value = true;
           try {
             if (id == null) throw new Error(`Cannot delete entity: "id" field is missing`);

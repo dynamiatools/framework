@@ -117,8 +117,19 @@ public class RestNavigationContext {
      */
     public String getPath(HttpServletRequest request) {
         String path = request.getRequestURI();
+        var provider = Containers.get().findObject(RestApiBasePathProvider.class);
+        if (provider != null) {
+            for (var base : provider.getAdditionalBasePaths()) {
+                if (path.startsWith(base)) {
+                    return path.substring(base.length());
+                }
+            }
+            if (path.startsWith(provider.getBaseApiPath())) {
+                return path.substring(provider.getBaseApiPath().length());
+            }
+        }
         if (path.startsWith("/api/")) {
-            path = path.replaceFirst("/api/", "");
+            path = path.substring("/api/".length());
         }
         return path;
     }

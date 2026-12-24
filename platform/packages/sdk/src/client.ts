@@ -42,7 +42,10 @@ export class DynamiaClient {
   /** Searchable catalogs: the records a `CHOICE` step with a `lookup` lets the user pick */
   readonly lookups: LookupsApi;
 
+  private readonly restBasePath: string;
+
   constructor(config: DynamiaClientConfig) {
+    this.restBasePath = (config.restBasePath ?? '/api').replace(/\/+$/, '');
     this.http = new HttpClient(config);
     this.metadata = new MetadataApi(this.http);
     this.actions = new ActionsApi(this.http);
@@ -64,7 +67,7 @@ export class DynamiaClient {
    * ```
    */
   crud<T = unknown>(virtualPath: string): CrudResourceApi<T> {
-    return new CrudResourceApi<T>(this.http, virtualPath);
+    return new CrudResourceApi<T>(this.http, virtualPath, this.restBasePath);
   }
 
   /**
@@ -80,7 +83,7 @@ export class DynamiaClient {
    * ```
    */
   config(virtualPath: string): ConfigResourceApi {
-    return new ConfigResourceApi(this.http, virtualPath);
+    return new ConfigResourceApi(this.http, virtualPath, this.restBasePath);
   }
 
   /**

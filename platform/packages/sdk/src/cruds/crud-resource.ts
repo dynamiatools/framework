@@ -13,11 +13,11 @@ export class CrudResourceApi<T = unknown> {
   private readonly http: HttpClient;
   private readonly basePath: string;
 
-  constructor(http: HttpClient, virtualPath: string) {
+  constructor(http: HttpClient, virtualPath: string, restBasePath = '/api') {
     this.http = http;
-    // Normalise: strip leading slash so we can always prepend /api/
+    // Normalise: strip leading slash so we can always prepend the base path
     const clean = virtualPath.replace(/^\/+/, '');
-    this.basePath = `/api/${clean}`;
+    this.basePath = `${restBasePath}/${clean}`;
   }
 
   /**

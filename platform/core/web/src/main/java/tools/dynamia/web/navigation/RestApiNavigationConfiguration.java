@@ -97,6 +97,19 @@ public class RestApiNavigationConfiguration {
         }
 
 
+        register(controller, base, uri, requestMethod, method, mapping, p, customizers);
+
+        if (pathProvider != null) {
+            for (var additional : pathProvider.getAdditionalBasePaths()) {
+                if (pathProvider.isPublished(additional, p)) {
+                    register(controller, additional, uri, requestMethod, method, mapping, p, List.of());
+                }
+            }
+        }
+    }
+
+    private void register(RestNavigationController controller, String base, String uri, RequestMethod requestMethod, Method method,
+                          RequestMappingHandlerMapping mapping, Page p, List<CrudRestNavigationCustomizer> customizers) {
         var route = base + p.getVirtualPath() + uri;
         var routeAlt = base + p.getPrettyVirtualPath() + uri;
         logger.info("Register REST route for " + requestMethod + " " + route);

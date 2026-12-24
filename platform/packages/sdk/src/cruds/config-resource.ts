@@ -21,9 +21,9 @@ export class ConfigResourceApi {
   private readonly http: HttpClient;
   private readonly basePath: string;
 
-  constructor(http: HttpClient, virtualPath: string) {
+  constructor(http: HttpClient, virtualPath: string, restBasePath = '/api') {
     this.http = http;
-    this.basePath = `/api/${virtualPath.replace(/^\/+/, '')}`;
+    this.basePath = `${restBasePath}/${virtualPath.replace(/^\/+/, '')}`;
   }
 
   /** GET /api/{path} — Descriptor id and current values */
