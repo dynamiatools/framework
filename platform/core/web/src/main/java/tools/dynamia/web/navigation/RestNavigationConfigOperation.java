@@ -77,7 +77,9 @@ public class RestNavigationConfigOperation {
      */
     @SuppressWarnings("unchecked")
     public ResponseEntity<String> save(String path, String jsonData) {
-        ViewDescriptor descriptor = descriptor(ctx.findConfigPage(path));
+        var page = ctx.findConfigPage(path);
+        ctx.verifyOperation(page, RestNavigationAuthorizer.Operation.UPDATE);
+        ViewDescriptor descriptor = descriptor(page);
         Map<String, Object> values;
         try {
             values = StringPojoParser.createJsonMapper().readValue(jsonData, Map.class);

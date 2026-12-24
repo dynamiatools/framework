@@ -54,6 +54,7 @@ public class RestNavigationDeleteOperation {
      */
     public ResponseEntity<String> delete(String path, Long id, HttpServletRequest request) {
         CrudPage page = ctx.findCrudPage(path);
+        ctx.verifyOperation(page, RestNavigationAuthorizer.Operation.DELETE);
         Class entityClass = page.getEntityClass();
 
         Object result = ctx.getCrudService().find(entityClass, id);

@@ -16,6 +16,8 @@
  */
 package tools.dynamia.web.navigation;
 
+import tools.dynamia.navigation.NavigationNotAllowedException;
+import tools.dynamia.integration.Containers;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
@@ -144,6 +146,18 @@ public class RestNavigationContext {
             return crudPage;
         }
         throw new PageNotFoundException("Invalid Path " + path);
+    }
+
+    /**
+     * Fails when a {@link RestNavigationAuthorizer} denies the write operation on the page.
+     *
+     * @throws NavigationNotAllowedException if the operation is denied
+     */
+    public void verifyOperation(Page page, RestNavigationAuthorizer.Operation operation) {
+        var authorizers = Containers.get().findObjects(RestNavigationAuthorizer.class);
+        if (authorizers != null && !authorizers.stream().allMatch(a -> a.isAllowed(page, operation))) {
+            throw new NavigationNotAllowedException(page, operation + " not allowed on " + page.getVirtualPath());
+        }
     }
 
     /**

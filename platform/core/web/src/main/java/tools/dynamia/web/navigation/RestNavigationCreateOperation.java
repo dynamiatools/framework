@@ -59,6 +59,7 @@ public class RestNavigationCreateOperation {
      */
     public ResponseEntity<String> create(String path, String jsonData, HttpServletRequest request) {
         CrudPage page = ctx.findCrudPage(path);
+        ctx.verifyOperation(page, RestNavigationAuthorizer.Operation.CREATE);
         Class entityClass = page.getEntityClass();
 
         ViewDescriptor descriptor = RestNavigationContext.getJsonFormDescriptor(entityClass, true);

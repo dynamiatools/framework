@@ -75,6 +75,7 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
      */
     public ResponseEntity<String> update(String path, Long id, String jsonData, HttpServletRequest request) {
         CrudPage page = ctx.findCrudPage(path);
+        ctx.verifyOperation(page, RestNavigationAuthorizer.Operation.UPDATE);
         Class entityClass = page.getEntityClass();
 
         @SuppressWarnings("unchecked") final Object entity = ctx.getCrudService().find(entityClass, id);
