@@ -124,6 +124,14 @@ export class TableView extends DataSetView {
     }
   }
 
+  private _pageSize: number | null = null;
+
+  /** Changes how many rows a page has (sent as `size`) and loads the first page */
+  async setPageSize(size: number): Promise<void> {
+    this._pageSize = size;
+    await this.load({ page: 1 });
+  }
+
   /** Sort by a field */
   async sort(field: string): Promise<void> {
     if (this.state.sortField === field) {
@@ -197,6 +205,7 @@ export class TableView extends DataSetView {
       params['sortDir'] = this.state.sortDir ?? 'asc';
     }
     if (this.state.searchQuery) params['q'] = this.state.searchQuery;
+    if (this._pageSize) params['size'] = this._pageSize;
     if (Object.keys(this._queryFilters).length > 0) params['filters'] = this.getQueryFilters();
     return params;
   }

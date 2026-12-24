@@ -2,7 +2,7 @@
 <template>
   <div class="dynamia-table">
     <div v-if="view.isLoading.value" class="dynamia-table-loading">
-      <slot name="loading"><span>Loading...</span></slot>
+      <slot name="loading"><span>{{ labels.loading }}</span></slot>
     </div>
     <table v-else class="dynamia-table-grid">
       <thead>
@@ -18,7 +18,7 @@
               {{ view.sortDir.value === 'asc' ? '↑' : '↓' }}
             </span>
           </th>
-          <th v-if="$slots['actions']" class="dynamia-table-actions-header"><span class="dynamia-sr-only">Actions</span></th>
+          <th v-if="$slots['actions']" class="dynamia-table-actions-header"><span class="dynamia-sr-only">{{ labels.actions }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -50,16 +50,25 @@
         </tr>
         <tr v-if="view.rows.value.length === 0">
           <td :colspan="view.columns.value.length + ($slots['actions'] ? 1 : 0)" class="dynamia-table-empty">
-            <slot name="empty"><span>No records found</span></slot>
+            <slot name="empty"><span>{{ labels.empty }}</span></slot>
           </td>
         </tr>
       </tbody>
     </table>
     <!-- Pagination -->
     <div v-if="view.pagination.value" class="dynamia-table-pagination">
-      <button type="button" aria-label="Previous page" :disabled="view.pagination.value.page <= 1" @click="view.prevPage()">←</button>
+      <button type="button" :aria-label="labels.previousPage" :disabled="view.pagination.value.page <= 1" @click="view.prevPage()">←</button>
       <span>{{ view.pagination.value.page }} / {{ view.pagination.value.pagesNumber }}</span>
-      <button type="button" aria-label="Next page" :disabled="view.pagination.value.page >= view.pagination.value.pagesNumber" @click="view.nextPage()">→</button>
+      <button type="button" :aria-label="labels.nextPage" :disabled="view.pagination.value.page >= view.pagination.value.pagesNumber" @click="view.nextPage()">→</button>
+      <select
+        v-if="pageSizes.length > 0"
+        class="dynamia-table-page-size"
+        :aria-label="labels.pageSize"
+        :value="view.pagination.value.pageSize"
+        @change="view.setPageSize(Number(($event.target as HTMLSelectElement).value))"
+      >
+        <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
+      </select>
     </div>
   </div>
 </template>
@@ -69,6 +78,7 @@ import type { VueTableView } from '../views/VueTableView.js';
 import Field from './Field.vue';
 import { cellValue } from './cellValue.js';
 import { isCellComponent } from './fields/fieldComponents.js';
+import { useCrudOptions } from '../composables/useCrudOptions.js';
 
 defineProps<{
   /** The VueTableView instance to render */
@@ -76,4 +86,6 @@ defineProps<{
   /** Whether the table is in read-only mode */
   readOnly?: boolean;
 }>();
+
+const { labels, pageSizes } = useCrudOptions();
 </script>

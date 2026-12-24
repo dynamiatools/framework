@@ -53,8 +53,8 @@
     </template>
     <div class="dynamia-form-actions">
       <slot name="actions">
-        <button type="submit">Save</button>
-        <button type="button" @click="$emit('cancel')">Cancel</button>
+        <button type="submit" :disabled="view.isLoading.value">{{ labels.save }}</button>
+        <button type="button" @click="$emit('cancel')">{{ labels.cancel }}</button>
       </slot>
     </div>
   </form>
@@ -64,6 +64,9 @@
 import type {VueFormView} from '../views/VueFormView.js';
 import Field from './Field.vue';
 import {resolveViewFieldType} from "@dynamia-tools/sdk";
+import { useCrudOptions } from '../composables/useCrudOptions.js';
+
+const { labels } = useCrudOptions();
 
 const props = defineProps<{
   /** The VueFormView instance to render */

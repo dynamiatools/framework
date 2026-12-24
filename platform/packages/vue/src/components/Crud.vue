@@ -9,7 +9,7 @@
           class="dynamia-crud-new-btn"
           @click="view.startCreate()"
         >
-          New
+          {{ labels.newEntity }}
         </button>
         <Actions
           :actions="toolbarActions"
@@ -49,8 +49,8 @@
               :client="client"
               :auto-execute="autoExecuteActions"
               :entity-class-name="view.getEntityClassName() ?? undefined"
-              :edit-label="editLabel"
-              :more-label="moreLabel"
+              :edit-label="editLabel ?? labels.edit"
+              :more-label="moreLabel ?? labels.more"
               @edit="view.startEdit($event)"
               @action-executed="emit('action-executed', $event)"
               @action-response="emit('action-response', $event)"
@@ -100,7 +100,7 @@
     />
 
     <div v-if="view.isLoading.value" class="dynamia-crud-loading">
-      <slot name="loading"><span>Saving…</span></slot>
+      <slot name="loading"><span>{{ labels.saving }}</span></slot>
     </div>
   </div>
 </template>
@@ -121,6 +121,7 @@ import {
   isEditCrudAction,
   isSaveCrudAction,
 } from '../actions/crudActionUtils.js';
+import { useCrudOptions } from '../composables/useCrudOptions.js';
 
 const props = withDefaults(defineProps<{
   /** The VueCrudView instance to render */
@@ -170,6 +171,8 @@ const resolvedActions = computed(() => {
  * row, so it goes to the row menu. The rest stay in the toolbar: the ones that need no row (`New`, the search box and
  * the filters, which draw themselves with a renderer) and the ones that are not crud actions.
  */
+const { labels } = useCrudOptions();
+
 function isRowAction(action: ActionMetadata): boolean {
   if (action.type !== 'CrudAction' || action.runtime === 'FRONTEND' || action.renderer) return false;
   if (ClientActionRegistry.resolve(action)?.renderer) return false;
@@ -187,7 +190,11 @@ const hasCreateAction = computed(() => resolvedActions.value.some(action => isCr
 const hasEditAction = computed(() => rowActions.value.some(action => isEditCrudAction(action)));
 
 async function handleSave(values: Record<string, unknown>) {
-  await props.view.save();
+  try {
+    await props.view.save();
+  } catch {
+    return; // the view keeps the form open and shows the error
+  }
   emit('save', values);
 }
 

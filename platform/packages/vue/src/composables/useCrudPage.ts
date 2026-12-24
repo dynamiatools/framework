@@ -141,20 +141,20 @@ export function useCrudPage(options: UseCrudPageOptions) {
         entityClass: context.entityClass,
         handlers: { confirm, showToast, prompt, showFormDialog },
       };
-      crudView.on('save', (payload) => {
-        const { mode, data } = payload as { mode: 'create' | 'edit'; data: Record<string, unknown> };
-        const persist = async () => {
-          crudView.isLoading.value = true;
-          try {
-            await dispatchCrudSave(dispatchCtx, mode, data);
-            await crudView.dataSetView.load();
-          } catch (e) {
-            crudView.errorMessage.value = String(e);
-          } finally {
-            crudView.isLoading.value = false;
-          }
-        };
-        void persist();
+      crudView.setSaver(async (mode, data) => {
+        crudView.errorMessage.value = null;
+        try {
+          await dispatchCrudSave(dispatchCtx, mode === 'create' ? 'create' : 'edit', data);
+        } catch (e) {
+          showServerFieldError(crudView, e);
+          throw e;
+        }
+        // The entity is already saved: a failed reload must not look like a failed save.
+        try {
+          await crudView.dataSetView.load();
+        } catch (e) {
+          crudView.errorMessage.value = String(e);
+        }
       });
 
       // 6. Wire delete handler — same action-aware pattern as save (resolves to the server's `delete`
@@ -211,6 +211,16 @@ export function useCrudPage(options: UseCrudPageOptions) {
     /** Re-run full initialization (re-fetches metadata and first page) */
     reload,
   };
+}
+
+/** A validation error of the server (422) names the property: show its message under that field. */
+function showServerFieldError(view: VueCrudView, error: unknown): void {
+  const body = (error as { body?: unknown }).body;
+  if (!body || typeof body !== 'object') return;
+  const { message, details } = body as { message?: string; details?: { invalidProperty?: string } };
+  if (details?.invalidProperty && message) {
+    view.formView.errors.value = { [details.invalidProperty]: message };
+  }
 }
 
 function mapCrudRowsToTreeNodes(rows: unknown[], descriptor: { params?: Record<string, unknown> }): TreeNode[] {
