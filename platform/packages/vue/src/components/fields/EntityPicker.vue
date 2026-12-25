@@ -120,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+import { useCrudOptions } from '../../composables/useCrudOptions.js';
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
 import type {ResolvedField} from '@dynamia-tools/ui-core';
 import {useDynamiaClient} from '../../composables/useDynamiaClient.js';
@@ -152,6 +153,7 @@ const searchText = ref('');
 const results = ref<CrudListResult>(createEmptyCrudListResult());
 const loading = ref(false);
 const error = ref<string | null>(null);
+const { labels: crudLabels } = useCrudOptions();
 const isSearching = ref(false);
 const highlightIndex = ref(-1);
 const inputRef = ref<HTMLInputElement | null>(null);
@@ -166,7 +168,7 @@ const fieldParams = computed<Record<string, unknown>>(() => ({
   ...props.field.params,
 }));
 
-const placeholder = computed(() => String(fieldParams.value['placeholder'] ?? 'Search…'));
+const placeholder = computed(() => String(fieldParams.value['placeholder'] ?? crudLabels.search));
 const displayField = computed(() => String(fieldParams.value['displayField'] ?? 'name'));
 const valueField = computed(() => String(fieldParams.value['valueField'] ?? 'id'));
 const returnValue = computed(() => String(fieldParams.value['returnValue'] ?? 'id'));
@@ -239,6 +241,7 @@ async function performSearch(query: string) {
 
 // ── Event handlers ────────────────────────────────────────────────────────
 function handleInput() {
+  isSearching.value = true; // the list only shows while searching, also the first time
   highlightIndex.value = -1;
   results.value = createEmptyCrudListResult();
   error.value = null;

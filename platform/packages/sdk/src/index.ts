@@ -50,6 +50,7 @@ export type {
 
 // ── CRUD module ───────────────────────────────────────────────────────────────
 export {CrudResourceApi, CrudServiceApi, ConfigResourceApi} from './cruds/index.js';
+export type {CrudContext, CrudOperations} from './cruds/index.js';
 export type {ConfigResult, ConfigValues} from './cruds/index.js';
 export type {
     CrudListResult,

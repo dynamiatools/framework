@@ -1,17 +1,24 @@
 // useCrudPage: composable that auto-generates a full CRUD page from a NavigationNode of type "CrudPage"
 
+import { useCrudOptions } from './useCrudOptions.js';
 import { ref, shallowRef, onMounted } from 'vue';
 import type { Ref } from 'vue';
-import type { NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
+import type { ActionMetadata, NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
 import type { TreeNode } from '@dynamia-tools/ui-core';
-import { CrudPageResolver } from '@dynamia-tools/ui-core';
+import { ClientActionRegistry, CrudPageResolver } from '@dynamia-tools/ui-core';
 import { VueCrudView } from '../views/VueCrudView.js';
+import { confirmManager } from '@dynamia-tools/ui-core';
 import { useConfirm } from './useConfirm.js';
 import { useToast } from './useToast.js';
 import { useInput } from './useInput.js';
 import { useFormDialog } from './useFormDialog.js';
+import { isCreateCrudAction, isDeleteCrudAction, isEditCrudAction } from '../actions/crudActionUtils.js';
 import { dispatchCrudDelete, dispatchCrudSave } from '../actions/crudActionDispatch.js';
 import { toQuerySpec, toRestQuery } from '../actions/crudQuery.js';
+
+// An export reads at most 20 000 records
+const EXPORT_PAGE_SIZE = 200;
+const EXPORT_MAX_PAGES = 100;
 
 /** Options for the {@link useCrudPage} composable */
 export interface UseCrudPageOptions {
@@ -19,6 +26,13 @@ export interface UseCrudPageOptions {
   node: NavigationNode;
   /** DynamiaClient instance used for all API calls */
   client: DynamiaClient;
+  /**
+   * Whether save and delete go through the entity's server actions when it has them (default). With `false` they always use
+   * the REST CRUD resource of the page, which applies the page permissions; delete asks for confirmation here.
+   */
+  useServerActions?: boolean;
+  /** Question asked before deleting when server actions are not used */
+  confirmDeleteMessage?: string;
 }
 
 /**
@@ -58,6 +72,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
   const { prompt } = useInput();
   const { showForm: showFormDialog } = useFormDialog();
 
+  const { labels } = useCrudOptions();
   const loading: Ref<boolean> = ref(false);
   const error: Ref<string | null> = ref(null);
   // shallowRef is required here: using plain ref() would make Vue deeply proxy the
@@ -81,15 +96,26 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const dataSetDescriptor =
         (context as { dataSetDescriptor?: typeof context.descriptor }).dataSetDescriptor
         ?? context.descriptor;
+      // Without server actions only the actions this client runs itself are offered.
+      const viewMetadata = options.useServerActions === false
+        ? { ...context.entityMetadata, actions: (context.entityMetadata.actions ?? []).filter(isLocalCrudAction) }
+        : context.entityMetadata;
       const crudView = new VueCrudView(
         context.descriptor,
-        context.entityMetadata,
+        viewMetadata,
         context.formDescriptor,
         dataSetDescriptor,
       );
 
       // 3. CRUD resource API bound to the node's virtual path
       const api = client.crud(context.virtualPath);
+
+      // Without it (an older server) everything is offered and the server still rejects what is not allowed.
+      const formContext = await Promise.resolve()
+        .then(() => api.context())
+        .catch(() => null);
+      if (formContext?.operations) crudView.operations.value = formContext.operations;
+      crudView.defaults = (formContext?.defaults ?? {}) as Record<string, unknown>;
 
       // The list rows carry only the table columns: load the complete entity when editing starts.
       crudView.setEntityLoader(async (row) => {
@@ -106,7 +132,18 @@ export function useCrudPage(options: UseCrudPageOptions) {
       };
 
       if (crudView.tableView) {
+        let lastParams: Record<string, unknown> = {};
+        crudView.exportRows = async () => {
+          const rows: unknown[] = [];
+          for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
+            const result = await loadList({ ...lastParams, page, size: EXPORT_PAGE_SIZE });
+            rows.push(...result.content);
+            if (page >= result.totalPages) break;
+          }
+          return rows;
+        };
         crudView.tableView.setLoader(async (params) => {
+          lastParams = params;
           const result = await loadList(params);
           return {
             rows: result.content,
@@ -137,24 +174,24 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const dispatchCtx = {
         client,
         api,
-        entityMetadata: context.entityMetadata,
+        entityMetadata: options.useServerActions === false ? null : context.entityMetadata,
         entityClass: context.entityClass,
         handlers: { confirm, showToast, prompt, showFormDialog },
       };
-      crudView.on('save', (payload) => {
-        const { mode, data } = payload as { mode: 'create' | 'edit'; data: Record<string, unknown> };
-        const persist = async () => {
-          crudView.isLoading.value = true;
-          try {
-            await dispatchCrudSave(dispatchCtx, mode, data);
-            await crudView.dataSetView.load();
-          } catch (e) {
-            crudView.errorMessage.value = String(e);
-          } finally {
-            crudView.isLoading.value = false;
-          }
-        };
-        void persist();
+      crudView.setSaver(async (mode, data) => {
+        crudView.errorMessage.value = null;
+        try {
+          crudView.lastSaved = await dispatchCrudSave(dispatchCtx, mode === 'create' ? 'create' : 'edit', data);
+        } catch (e) {
+          showServerFieldError(crudView, e);
+          throw e;
+        }
+        // The entity is already saved: a failed reload must not look like a failed save.
+        try {
+          await crudView.dataSetView.load();
+        } catch (e) {
+          crudView.errorMessage.value = String(e);
+        }
       });
 
       // 6. Wire delete handler — same action-aware pattern as save (resolves to the server's `delete`
@@ -163,6 +200,10 @@ export function useCrudPage(options: UseCrudPageOptions) {
         const rec = entity as Record<string, unknown>;
         const id = rec['id'] as string | number | undefined;
         const remove = async () => {
+          if (options.useServerActions === false
+            && !(await confirmManager.confirm({
+              message: options.confirmDeleteMessage ?? 'Delete this record?', confirmLabel: labels.yes, cancelLabel: labels.no,
+            }))) return;
           crudView.isLoading.value = true;
           try {
             if (id == null) throw new Error(`Cannot delete entity: "id" field is missing`);
@@ -211,6 +252,22 @@ export function useCrudPage(options: UseCrudPageOptions) {
     /** Re-run full initialization (re-fetches metadata and first page) */
     reload,
   };
+}
+
+function isLocalCrudAction(action: ActionMetadata): boolean {
+  return isCreateCrudAction(action) || isEditCrudAction(action) || isDeleteCrudAction(action)
+    || action.renderer === 'find' || action.renderer === 'filters'
+    || ClientActionRegistry.resolve(action)?.renderer === 'filters';
+}
+
+/** A validation error of the server (422) names the property: show its message under that field. */
+function showServerFieldError(view: VueCrudView, error: unknown): void {
+  const body = (error as { body?: unknown }).body;
+  if (!body || typeof body !== 'object') return;
+  const { message, details } = body as { message?: string; details?: { invalidProperty?: string } };
+  if (details?.invalidProperty && message) {
+    view.formView.errors.value = { [details.invalidProperty]: message };
+  }
 }
 
 function mapCrudRowsToTreeNodes(rows: unknown[], descriptor: { params?: Record<string, unknown> }): TreeNode[] {

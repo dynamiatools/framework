@@ -1,5 +1,6 @@
 import { defineComponent, h, reactive, ref, type PropType } from 'vue';
 import type { ActionMetadata } from '@dynamia-tools/sdk';
+import { useCrudOptions } from '../composables/useCrudOptions.js';
 import { CrudView, resolveIconClass, type ResolvedField, type View, type ActionTriggerPayload } from '@dynamia-tools/ui-core';
 
 type FilterKind = 'text' | 'number' | 'boolean';
@@ -42,6 +43,7 @@ export const VueFiltersActionRenderer = defineComponent({
   },
   setup(props, { emit }) {
     const open = ref(false);
+    const { labels } = useCrudOptions();
     const table = props.view instanceof CrudView ? props.view.tableView : null;
     // Read at render time: the table resolves its columns when it initialises, which can be after this toolbar is created.
     const filterable = () => (table?.getResolvedColumns() ?? [])
@@ -66,8 +68,8 @@ export const VueFiltersActionRenderer = defineComponent({
           onChange: (event: Event) => { values[name] = (event.target as HTMLSelectElement).value; },
         }, [
           h('option', { value: '' }, ''),
-          h('option', { value: 'true' }, 'true'),
-          h('option', { value: 'false' }, 'false'),
+          h('option', { value: 'true' }, labels.yes),
+          h('option', { value: 'false' }, labels.no),
         ]);
       }
       return h('input', {

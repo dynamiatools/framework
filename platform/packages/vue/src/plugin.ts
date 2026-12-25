@@ -54,25 +54,11 @@ import PromptHostComponent from './components/PromptHost.vue';
 import FormDialogHostComponent from './components/FormDialogHost.vue';
 
 /**
- * Vue plugin for Dynamia Tools.
- * Registers all built-in view renderers, factories and global Vue components.
- *
- * Usage:
- * <pre>{@code
- * import { DynamiaVue } from '@dynamia-tools/vue';
- * app.use(DynamiaVue);
- * }</pre>
+ * Registers the built-in client actions, renderers and view factories. {@link DynamiaVue} calls it; a host that mounts the
+ * components inside its own Vue tree, without installing the plugin, calls it directly.
  */
-export const DynamiaVue = {
-  install(app: App, options?: DynamiaVueOptions): void {
-    // Provide the DynamiaClient to the entire component tree when supplied
-    if (options?.client) {
-      app.provide(DYNAMIA_CLIENT_KEY, options.client);
-    }
-
-    // Register built-in New/Edit/Cancel ClientActions (see docs/design/SERVER_DRIVEN_ACTION_FLOWS.md
-    // §7.5 and ui-core's builtinCrudActions.ts) before anything app-specific can register its own
-    // overrides for the same ids.
+export function registerDynamiaRenderers(): void {
+    // Built-in New/Edit/Cancel ClientActions, before anything app-specific registers its own overrides for the same ids.
     registerBuiltinCrudActions();
 
     // Register view renderers
@@ -115,6 +101,26 @@ export const DynamiaVue = {
       ViewTypes.EntityPicker,
       (d, m) => new VueEntityPickerView(d, m)
     );
+}
+
+/**
+ * Vue plugin for Dynamia Tools.
+ * Registers all built-in view renderers, factories and global Vue components.
+ *
+ * Usage:
+ * <pre>{@code
+ * import { DynamiaVue } from '@dynamia-tools/vue';
+ * app.use(DynamiaVue);
+ * }</pre>
+ */
+export const DynamiaVue = {
+  install(app: App, options?: DynamiaVueOptions): void {
+    // Provide the DynamiaClient to the entire component tree when supplied
+    if (options?.client) {
+      app.provide(DYNAMIA_CLIENT_KEY, options.client);
+    }
+
+    registerDynamiaRenderers();
 
     // Register global components
     app.component('DynamiaViewer', ViewerComponent);

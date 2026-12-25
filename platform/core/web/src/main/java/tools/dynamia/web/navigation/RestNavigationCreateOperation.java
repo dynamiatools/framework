@@ -16,6 +16,8 @@
  */
 package tools.dynamia.web.navigation;
 
+import tools.dynamia.commons.ObjectOperations;
+import tools.dynamia.domain.util.DomainUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import tools.dynamia.crud.CrudPage;
@@ -59,12 +61,21 @@ public class RestNavigationCreateOperation {
      */
     public ResponseEntity<String> create(String path, String jsonData, HttpServletRequest request) {
         CrudPage page = ctx.findCrudPage(path);
+        ctx.verifyOperation(page, RestNavigationAuthorizer.Operation.CREATE);
         Class entityClass = page.getEntityClass();
 
         ViewDescriptor descriptor = RestNavigationContext.getJsonFormDescriptor(entityClass, true);
         JsonView jsonView = new JsonView(descriptor);
         jsonView.parse(jsonData);
-        Object newEntity = ctx.getCrudService().create(jsonView.getValue());
+        Object value = jsonView.getValue();
+        RestNavigationUpdateOperation.verifyIdReferences(descriptor, value, reference -> ctx.verifyReference(page, reference));
+        descriptor.getFields().forEach(field -> {
+            var info = field.getPropertyInfo();
+            if (info != null && (info.isCollection() || DomainUtils.isEntity(info.getType()))) {
+                ctx.verifyReference(page, ObjectOperations.invokeGetMethod(value, info));
+            }
+        });
+        Object newEntity = ctx.getCrudService().create(value);
 
         return RestNavigationContext.buildJsonResponse(descriptor, newEntity, "Created Successfully");
     }

@@ -16,6 +16,13 @@
  */
 package tools.dynamia.web.navigation;
 
+import tools.dynamia.domain.util.QueryBuilder;
+import tools.dynamia.domain.query.QueryParameters;
+import tools.dynamia.navigation.NavigationNotAllowedException;
+import tools.dynamia.domain.ValidationError;
+import tools.dynamia.domain.util.DomainUtils;
+import java.util.Collection;
+import tools.dynamia.integration.Containers;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
@@ -113,8 +120,19 @@ public class RestNavigationContext {
      */
     public String getPath(HttpServletRequest request) {
         String path = request.getRequestURI();
+        var provider = Containers.get().findObject(RestApiBasePathProvider.class);
+        if (provider != null) {
+            for (var base : provider.getAdditionalBasePaths()) {
+                if (path.startsWith(base)) {
+                    return path.substring(base.length());
+                }
+            }
+            if (path.startsWith(provider.getBaseApiPath())) {
+                return path.substring(provider.getBaseApiPath().length());
+            }
+        }
         if (path.startsWith("/api/")) {
-            path = path.replaceFirst("/api/", "");
+            path = path.substring("/api/".length());
         }
         return path;
     }
@@ -144,6 +162,74 @@ public class RestNavigationContext {
             return crudPage;
         }
         throw new PageNotFoundException("Invalid Path " + path);
+    }
+
+    /**
+     * Loads an entity by id only if the list of the page can show it: the {@code queryParameters} of the page and the conditions of the
+     * table descriptor apply to reads, updates and deletes by id too.
+     *
+     * @throws PageNotFoundException if there is no such entity in the scope of the page
+     */
+    public Object findInScope(CrudPage page, Long id) {
+        Class entityClass = page.getEntityClass();
+        QueryBuilder query = QueryBuilder.select().from(entityClass, "e");
+        QueryParameters pageParams = (QueryParameters) page.getAttribute("queryParameters");
+        if (pageParams != null) {
+            query.where(pageParams.clone());
+        }
+        ViewDescriptor tableDescriptor = getJsonTableDescriptor(entityClass);
+        if (tableDescriptor != null) {
+            RestNavigationQuerySupport.parseConditions(query, tableDescriptor);
+        }
+
+        Object result;
+        if (pageParams == null && (tableDescriptor == null || !tableDescriptor.getParams().containsKey("conditions"))) {
+            result = crudService.find(entityClass, id);
+        } else {
+            query.and("e.id = " + id.longValue());
+            var found = crudService.executeQuery(query);
+            result = found.isEmpty() ? null : found.getFirst();
+        }
+        if (result == null) {
+            throw new PageNotFoundException(entityClass.getSimpleName() + " with id " + id + " not found");
+        }
+        return result;
+    }
+
+    /**
+     * Fails when a {@link RestNavigationAuthorizer} denies the write operation on the page.
+     *
+     * @throws NavigationNotAllowedException if the operation is denied
+     */
+    public void verifyOperation(Page page, RestNavigationAuthorizer.Operation operation) {
+        if (!isOperationAllowed(page, operation)) {
+            throw new NavigationNotAllowedException(page, operation + " not allowed on " + page.getVirtualPath());
+        }
+    }
+
+    /**
+     * Whether every {@link RestNavigationAuthorizer} allows the operation on the page.
+     */
+    public boolean isOperationAllowed(Page page, RestNavigationAuthorizer.Operation operation) {
+        var authorizers = Containers.get().findObjects(RestNavigationAuthorizer.class);
+        return authorizers == null || authorizers.stream().allMatch(a -> a.isAllowed(page, operation));
+    }
+
+    /**
+     * Fails when a {@link RestNavigationAuthorizer} denies pointing to the value: an entity, or a collection of them.
+     * Any other value is accepted.
+     *
+     * @throws ValidationError if a reference is denied
+     */
+    public void verifyReference(Page page, Object value) {
+        if (value instanceof Collection<?> values) {
+            values.forEach(item -> verifyReference(page, item));
+        } else if (value != null && DomainUtils.isEntity(value.getClass())) {
+            var authorizers = Containers.get().findObjects(RestNavigationAuthorizer.class);
+            if (authorizers != null && !authorizers.stream().allMatch(a -> a.isReferenceAllowed(page, value))) {
+                throw new ValidationError("Invalid reference");
+            }
+        }
     }
 
     /**

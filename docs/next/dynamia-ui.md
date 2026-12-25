@@ -440,9 +440,8 @@ public enum ActionRuntime {
 
 ### 7.4 Global actions endpoint
 
-`executeGlobalAction` (`ApplicationMetadataController.java:150`) receives `ActionExecutionRequest` **without `@RequestBody`**
-(already so on `next`). Spring binds it as a model attribute and the JSON body is ignored: a global flow cannot be resumed
-because `resumeToken` travels in the body. `@RequestBody` must be added, with a test that resumes a global action.
+Fixed: `executeGlobalAction` receives `ActionExecutionRequest` with `@RequestBody`, so the `resumeToken` of the JSON body resumes a
+global flow. `GlobalActionFlowTest` covers it.
 
 ---
 

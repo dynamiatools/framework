@@ -54,6 +54,8 @@ public class RestApiNavigationConfiguration {
 
         Method routeReadAll = RestNavigationController.class.getMethod("routeReadAll",
                 HttpServletRequest.class);
+        Method routeFormContext = RestNavigationController.class.getMethod("routeFormContext",
+                HttpServletRequest.class);
         Method routeFind = RestNavigationController.class.getMethod("routeFind",
                 String.class, HttpServletRequest.class);
         Method routeReadOne = RestNavigationController.class.getMethod("routeReadOne",
@@ -76,6 +78,7 @@ public class RestApiNavigationConfiguration {
                 module.forEachPage(page -> {
                     if (page instanceof CrudPage) {
                         addRoute(controller, "", RequestMethod.GET, routeReadAll, mapping, page, customizers);
+                        addRoute(controller, "/_context", RequestMethod.GET, routeFormContext, mapping, page, customizers);
                         addRoute(controller, "/find", RequestMethod.POST, routeFind, mapping, page, customizers);
                         addRoute(controller, "/{id}", RequestMethod.GET, routeReadOne, mapping, page, customizers);
                         addRoute(controller, "", RequestMethod.POST, routeCreate, mapping, page, customizers);
@@ -97,6 +100,19 @@ public class RestApiNavigationConfiguration {
         }
 
 
+        register(controller, base, uri, requestMethod, method, mapping, p, customizers);
+
+        if (pathProvider != null) {
+            for (var additional : pathProvider.getAdditionalBasePaths()) {
+                if (pathProvider.isPublished(additional, p)) {
+                    register(controller, additional, uri, requestMethod, method, mapping, p, List.of());
+                }
+            }
+        }
+    }
+
+    private void register(RestNavigationController controller, String base, String uri, RequestMethod requestMethod, Method method,
+                          RequestMappingHandlerMapping mapping, Page p, List<CrudRestNavigationCustomizer> customizers) {
         var route = base + p.getVirtualPath() + uri;
         var routeAlt = base + p.getPrettyVirtualPath() + uri;
         logger.info("Register REST route for " + requestMethod + " " + route);

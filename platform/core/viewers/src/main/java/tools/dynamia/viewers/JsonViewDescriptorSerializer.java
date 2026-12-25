@@ -140,7 +140,7 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
         List<Field> leafFields = new ArrayList<>();
 
         for (Field field : fields) {
-            if (!field.isVisible()) {
+            if (!field.isVisible() || isWriteOnly(field)) {
                 continue;
             }
             String fullName = field.getName();
@@ -331,8 +331,15 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
         }
     }
 
+    /**
+     * A field with the param {@code writeOnly: true} (a password or secret key) is accepted on writes and never serialized.
+     */
+    public static boolean isWriteOnly(Field field) {
+        return "true".equals(String.valueOf(field.getParams().get("writeOnly")));
+    }
+
     private boolean isSerializable(Field field, PropertyInfo fieldInfo) {
-        if (!field.isVisible()) {
+        if (!field.isVisible() || isWriteOnly(field)) {
             return false;
         }
 
@@ -354,7 +361,7 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
         EntityReferenceRepository<Serializable> repository = DomainUtils.getEntityReferenceRepositoryByAlias(reference.value());
         EntityReference<?> entityReference = repository != null ? repository.load((Serializable) fieldValue) : null;
         if (entityReference != null) {
-            gen.writeStartObject(fieldName);
+            gen.writeObjectPropertyStart(fieldName);
             writeField(gen, "id", entityReference.getId());
             writeField(gen, "name", entityReference.getName());
             gen.writeEndObject();
@@ -397,11 +404,19 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
             writeTemporalField(gen, fieldName, (TemporalAccessor) fieldValue);
         } else if (fieldValue instanceof Boolean) {
             gen.writeBooleanProperty(fieldName, (Boolean) fieldValue);
+        } else if (fieldValue instanceof Enum<?> constant && isFormView()) {
+            // A form is sent back to be saved, which reads the constant name, not the label of toString()
+            gen.writeStringProperty(fieldName, constant.name());
         } else if (DomainUtils.isEntity(fieldValue)) {
             writeEntity(gen, fieldName, fieldValue);
         } else if (fieldValue != null) {
             gen.writePOJOProperty(fieldName, fieldValue);
         }
+    }
+
+    private boolean isFormView() {
+        var type = viewDescriptor.getViewTypeName();
+        return "form".equals(type) || "json-form".equals(type);
     }
 
     private void writeEntity(JsonGenerator gen, String fieldName, Object entity) {

@@ -29,7 +29,11 @@
       @action-executed="emit('action-executed', $event)"
       @action-response="emit('action-response', $event)"
       @action-error="emit('action-error', $event)"
-    />
+    >
+      <template v-if="$slots['selection-actions']" #selection-actions="{ row }">
+        <slot name="selection-actions" :row="row" />
+      </template>
+    </Crud>
   </div>
 </template>
 
@@ -59,10 +63,14 @@ const props = withDefaults(
     client: DynamiaClient;
     /** Whether to render in read-only mode (no create / edit / delete) */
     readOnly?: boolean;
+    /** See {@link UseCrudPageOptions.useServerActions} */
+    useServerActions?: boolean;
+    /** Question asked before deleting when server actions are not used */
+    confirmDeleteMessage?: string;
     /** Optional extra toolbar actions */
     actions?: ActionMetadata[];
   }>(),
-  { readOnly: false, actions: () => [] },
+  { readOnly: false, useServerActions: true, actions: () => [] },
 );
 
 const emit = defineEmits<{
@@ -83,6 +91,8 @@ const emit = defineEmits<{
 const { view, loading, error, reload } = useCrudPage({
   node: props.node,
   client: props.client,
+  useServerActions: props.useServerActions,
+  ...(props.confirmDeleteMessage !== undefined ? { confirmDeleteMessage: props.confirmDeleteMessage } : {}),
 });
 
 // Re-initialize whenever the navigation node changes (user navigates to a

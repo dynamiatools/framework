@@ -76,6 +76,7 @@ export {
 export { normalizeViewDescriptor, defineViewDescriptor } from './utils/descriptors.js';
 export type { ViewDescriptorInput, ViewFieldInput } from './utils/descriptors.js';
 export { resolveIconClass } from './utils/icons.js';
+export { getPath, setPath } from './utils/paths.js';
 export { requiredValidator, constraintValidator, builtinValidators } from './utils/validators.js';
 
 // ── Page resolvers ────────────────────────────────────────────────────────────

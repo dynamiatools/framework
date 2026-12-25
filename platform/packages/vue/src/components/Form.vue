@@ -4,7 +4,8 @@
     <div v-if="view.isLoading.value" class="dynamia-form-loading">
       <slot name="loading"><span>Loading...</span></slot>
     </div>
-    <template v-else-if="view.layout.value">
+    <!-- A disabled fieldset also locks the controls that have no read-only state (select, checkbox) -->
+    <fieldset v-else-if="view.layout.value" style="display: contents" :disabled="readOnly">
       <div
           v-for="(group, groupIdx) in view.layout.value.groups"
           :key="groupIdx"
@@ -32,6 +33,7 @@
                 :data-field-icon="field.icon"
                 :data-field-required="field.required"
                 :data-field-type="resolveViewFieldType(field)"
+                :data-field-component="field.resolvedComponent"
             >
               <label :for="field.name" class="dynamia-form-label">
                 {{ field.resolvedLabel }}
@@ -40,7 +42,8 @@
               <Field
                   :field="field"
                   :view="view"
-                  :model-value="view.values.value[field.name]"
+                  :read-only="readOnly ?? false"
+                  :model-value="view.getFieldValue(field.name)"
                   @update:model-value="val => view.setFieldValue(field.name, val)"
               />
               <span v-if="view.errors.value[field.name]" class="dynamia-field-error">
@@ -50,11 +53,11 @@
           </div>
         </div>
       </div>
-    </template>
+    </fieldset>
     <div class="dynamia-form-actions">
       <slot name="actions">
-        <button type="submit">Save</button>
-        <button type="button" @click="$emit('cancel')">Cancel</button>
+        <button type="submit" :disabled="saving || view.isLoading.value">{{ labels.save }}</button>
+        <button type="button" @click="$emit('cancel')">{{ labels.cancel }}</button>
       </slot>
     </div>
   </form>
@@ -64,12 +67,17 @@
 import type {VueFormView} from '../views/VueFormView.js';
 import Field from './Field.vue';
 import {resolveViewFieldType} from "@dynamia-tools/sdk";
+import { useCrudOptions } from '../composables/useCrudOptions.js';
+
+const { labels } = useCrudOptions();
 
 const props = defineProps<{
   /** The VueFormView instance to render */
   view: VueFormView;
   /** Whether the form is in read-only mode */
   readOnly?: boolean;
+  /** A save is running: the save button is disabled */
+  saving?: boolean;
 }>();
 
 const emit = defineEmits<{

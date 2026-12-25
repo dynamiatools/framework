@@ -33,7 +33,7 @@ export async function dispatchCrudSave(
   ctx: CrudActionDispatchContext,
   mode: 'create' | 'edit',
   data: Record<string, unknown>,
-): Promise<void> {
+): Promise<unknown> {
   const saveAction = ctx.entityMetadata?.actions?.find(isSaveCrudAction);
   if (saveAction) {
     const request: ActionExecutionRequest = { data, ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}) };
@@ -41,13 +41,10 @@ export async function dispatchCrudSave(
     return;
   }
 
-  if (mode === 'create') {
-    await ctx.api.create(data);
-  } else {
-    const id = data['id'] as string | number | undefined;
-    if (id == null) throw new Error('Cannot update entity: "id" field is missing');
-    await ctx.api.update(id, data);
-  }
+  if (mode === 'create') return ctx.api.create(data);
+  const id = data['id'] as string | number | undefined;
+  if (id == null) throw new Error('Cannot update entity: "id" field is missing');
+  return ctx.api.update(id, data);
 }
 
 /**

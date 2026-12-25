@@ -57,6 +57,8 @@ export { useForm } from './composables/useForm.js';
 export type { UseFormOptions } from './composables/useForm.js';
 export { useTable } from './composables/useTable.js';
 export type { UseTableOptions } from './composables/useTable.js';
+export { provideCrudOptions, useCrudOptions } from './composables/useCrudOptions.js';
+export type { CrudLabels, CrudOptions } from './composables/useCrudOptions.js';
 export { useCrud } from './composables/useCrud.js';
 export type { UseCrudOptions } from './composables/useCrud.js';
 export { useCrudPage } from './composables/useCrudPage.js';
@@ -78,7 +80,7 @@ export { useFormDialog } from './composables/useFormDialog.js';
 export type { UseFormDialogReturn } from './composables/useFormDialog.js';
 
 // ── Plugin ─────────────────────────────────────────────────────────────────
-export { DynamiaVue } from './plugin.js';
+export { DynamiaVue, registerDynamiaRenderers } from './plugin.js';
 export type { DynamiaVueOptions } from './plugin.js';
 
 // ── Global component type augmentation (Volar / vue-tsc) ──────────────────

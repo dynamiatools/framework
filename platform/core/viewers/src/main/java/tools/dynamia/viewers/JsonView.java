@@ -18,6 +18,7 @@
 package tools.dynamia.viewers;
 
 
+import tools.dynamia.domain.ValidationError;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -95,6 +96,11 @@ public class JsonView<T> implements View<T> {
             //noinspection unchecked
             value = (T) getJsonMapper().readValue(json, viewDescriptor.getBeanClass());
         } catch (JacksonException e) {
+            for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof ValidationError validationError) {
+                    throw validationError;
+                }
+            }
             throw new ViewRendererException("Error parsing json to object", e);
         }
 

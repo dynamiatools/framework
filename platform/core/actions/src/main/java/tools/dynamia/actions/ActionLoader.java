@@ -24,6 +24,7 @@ import tools.dynamia.integration.ObjectMatcher;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * Utility class for loading, configuring, and controlling access to {@link Action} instances.
@@ -87,8 +88,19 @@ public class ActionLoader<T extends Action> {
      * @return a list of allowed and configured actions
      */
     public List<T> load(ObjectMatcher<T> matcher) {
+        return prepare(Containers.get().findObjects(targetActionClass, matcher));
+    }
+
+    /**
+     * Like {@link #load()}, only for the actions whose class passes the filter. The others are not instantiated, so
+     * actions that can only be created in a UI context do not break a request made outside it.
+     */
+    public List<T> loadByClass(Predicate<Class<?>> classFilter) {
+        return prepare(Containers.get().findObjectsByClass(targetActionClass, classFilter));
+    }
+
+    private List<T> prepare(Collection<T> allActions) {
         final var localizer = findDefaultLocalizedMessagesProvider();
-        Collection<T> allActions = Containers.get().findObjects(targetActionClass, matcher);
         List<T> actions = new ArrayList<>();
         for (T action : allActions) {
             if (isActionAllowed(action)) {

@@ -2,7 +2,7 @@
 
 import { ref, computed } from 'vue';
 import type { Ref, ComputedRef } from 'vue';
-import { FormView, FieldResolver, LayoutEngine } from '@dynamia-tools/ui-core';
+import { FormView, FieldResolver, LayoutEngine, getPath, setPath } from '@dynamia-tools/ui-core';
 import type { ResolvedField, ResolvedLayout } from '@dynamia-tools/ui-core';
 import type { ViewDescriptor, EntityMetadata } from '@dynamia-tools/sdk';
 
@@ -61,9 +61,14 @@ export class VueFormView extends FormView {
     }
   }
 
+  /** Reads the reactive values, so the form repaints when they change */
+  override getFieldValue(field: string): unknown {
+    return getPath(this.values.value, field);
+  }
+
   override setFieldValue(field: string, value: unknown): void {
     super.setFieldValue(field, value);
-    this.values.value[field] = value;
+    setPath(this.values.value, field, value);
     this.isDirty.value = true;
   }
 

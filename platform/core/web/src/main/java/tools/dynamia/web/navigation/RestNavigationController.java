@@ -65,6 +65,7 @@ public class RestNavigationController {
     private final RestNavigationUpdateOperation updateOp;
     private final RestNavigationDeleteOperation deleteOp;
     private final RestNavigationConfigOperation configOp;
+    private final RestNavigationFormContextOperation formContextOp;
 
     /**
      * Constructs a new {@code RestNavigationController} and initialises all operation delegates.
@@ -79,6 +80,7 @@ public class RestNavigationController {
         this.updateOp = new RestNavigationUpdateOperation(ctx);
         this.deleteOp = new RestNavigationDeleteOperation(ctx);
         this.configOp = new RestNavigationConfigOperation(ctx);
+        this.formContextOp = new RestNavigationFormContextOperation(ctx);
     }
 
     // -------------------------------------------------------------------------
@@ -102,6 +104,14 @@ public class RestNavigationController {
      * @param request the current HTTP request
      * @return a JSON response containing the paginated entity list
      */
+    /**
+     * Entry point for what a client needs before showing the CRUD of a page: allowed writes and new record defaults.
+     */
+    public ResponseEntity<String> routeFormContext(HttpServletRequest request) {
+        var path = ctx.getPath(request);
+        return formContextOp.formContext(path.substring(0, path.length() - "/_context".length()));
+    }
+
     public ResponseEntity<String> routeFind(@RequestBody(required = false) String json, HttpServletRequest request) {
         var path = ctx.getPath(request);
         if (path.endsWith("/find")) {
