@@ -34,6 +34,7 @@ import tools.dynamia.commons.logger.AbstractLoggable;
 import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.CrudPage;
 import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.crud.CrudTrees;
 import tools.dynamia.navigation.PageNotFoundException;
 import tools.dynamia.viewers.Field;
 import tools.dynamia.viewers.JsonViewDescriptorDeserializer;
@@ -108,6 +109,10 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
             throw new ValidationError("Invalid JSON");
         }
         var crudService = ctx.getCrudService();
+        String parentName = CrudTrees.parentName(entityClass);
+        if (parentName != null) {
+            crudService.executeWithinTransaction(() -> CrudTrees.verifyNoCycle(entityClass, entity, parentName, crudService));
+        }
         Object updated;
         if (children == null || children.isEmpty()) {
             updated = rules.save(entity, crudService, () -> crudService.update(entity));

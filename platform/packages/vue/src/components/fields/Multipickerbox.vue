@@ -1,6 +1,6 @@
 <!-- Multipickerbox.vue: picks several of the declared choices (ZK `multipickerbox`); the value is comma separated text.
-     Params: options (or values), plain values or { value, label }. ZK fills the list with a Java component customizer,
-     which this UI cannot run: without declared choices the text itself is edited, so nothing is lost. -->
+     Params: options (or values), plain values or { value, label }. ZK fills the list with a Java component customizer;
+     here the server publishes them (CrudRules.onOptions). Without choices the text itself is edited, so nothing is lost. -->
 <template>
   <CheckGroup
     v-if="options.length"

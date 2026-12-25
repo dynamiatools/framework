@@ -25,7 +25,7 @@ export { ViewTypes } from './view/ViewType.js';
 export type { EventHandler } from './view/View.js';
 export { View } from './view/View.js';
 export { DataSetView } from './view/DataSetView.js';
-export { DataSetViewRegistry, dataSetViewRegistry, registerDataSetView, resolveDataSetView } from './view/DataSetViewRegistry.js';
+export { DataSetViewRegistry, dataSetViewRegistry, dataSetViewTypeOf, registerDataSetView, resolveDataSetView } from './view/DataSetViewRegistry.js';
 export type { DataSetViewFactory } from './view/DataSetViewRegistry.js';
 export { FormView } from './view/FormView.js';
 export { TableView } from './view/TableView.js';

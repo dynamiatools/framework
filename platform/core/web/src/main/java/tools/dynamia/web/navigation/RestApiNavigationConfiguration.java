@@ -56,6 +56,8 @@ public class RestApiNavigationConfiguration {
                 HttpServletRequest.class);
         Method routeFormContext = RestNavigationController.class.getMethod("routeFormContext",
                 HttpServletRequest.class);
+        Method routeTree = RestNavigationController.class.getMethod("routeTree",
+                HttpServletRequest.class);
         Method routeFind = RestNavigationController.class.getMethod("routeFind",
                 String.class, HttpServletRequest.class);
         Method routeReadOne = RestNavigationController.class.getMethod("routeReadOne",
@@ -79,6 +81,7 @@ public class RestApiNavigationConfiguration {
                     if (page instanceof CrudPage) {
                         addRoute(controller, "", RequestMethod.GET, routeReadAll, mapping, page, customizers);
                         addRoute(controller, "/_context", RequestMethod.GET, routeFormContext, mapping, page, customizers);
+                        addRoute(controller, "/_tree", RequestMethod.GET, routeTree, mapping, page, customizers);
                         addRoute(controller, "/find", RequestMethod.POST, routeFind, mapping, page, customizers);
                         addRoute(controller, "/{id}", RequestMethod.GET, routeReadOne, mapping, page, customizers);
                         addRoute(controller, "", RequestMethod.POST, routeCreate, mapping, page, customizers);

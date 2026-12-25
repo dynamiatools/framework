@@ -16,6 +16,7 @@ import tools.dynamia.crud.CrudAction;
 import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.CrudActionEvent;
 import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.crud.CrudTrees;
 import tools.dynamia.crud.actions.DeleteAction;
 import tools.dynamia.crud.CrudState;
 import tools.dynamia.crud.actions.remote.SaveSupport;
@@ -222,6 +223,34 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
     }
 
     /**
+     * A new record of a tree CRUD goes under the record of the `parent` param, loaded like any record of the request, so
+     * one the user cannot reach is refused.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void setRequestedParent(ActionExecutionRequest request, Class entityClass, Object entity,
+                                    HeadlessCrudController<?> controller) {
+        Object id = request.getParams() != null ? request.getParams().get("parent") : null;
+        if (id == null || id.toString().isBlank()) {
+            return;
+        }
+        String parentName = CrudTrees.parentName(entityClass);
+        if (parentName == null) {
+            throw new ValidationError("This list is not a tree");
+        }
+        Object key;
+        try {
+            key = Long.valueOf(id.toString());
+        } catch (NumberFormatException e) {
+            throw new ValidationError("Invalid parent");
+        }
+        Object parent = ReplayTransactions.current().runOutside(() -> records.find(entityClass, key, controller.getCrudService()));
+        if (parent == null) {
+            throw new ValidationError("Invalid parent");
+        }
+        ObjectOperations.invokeSetMethod(entity, parentName, parent);
+    }
+
+    /**
      * The record of a {@code data} object. What the client typed is written on it only for an action that may change it and
      * a user allowed to, and then on an instance outside the transaction of the pass: nothing of it reaches the database
      * unless the action saves it. Otherwise the action gets the stored record, or a blank new one.
@@ -287,7 +316,11 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
             return entity;
         }
         if (request.getData() instanceof Map<?, ?> data) {
-            return fromData(entityClass, (Map<String, Object>) data, controller);
+            Object entity = fromData(entityClass, (Map<String, Object>) data, controller);
+            if (((Map<String, Object>) data).get("id") == null) {
+                setRequestedParent(request, entityClass, entity, controller);
+            }
+            return entity;
         }
         throw new IllegalArgumentException("The action needs \"dataId\" or an object in \"data\"");
     }

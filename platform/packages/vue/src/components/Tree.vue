@@ -12,9 +12,9 @@
     </div>
 
     <template v-else>
-      <ul v-if="!view.isEmpty()" class="dynamia-tree-list" role="tree">
+      <ul v-if="!view.isEmpty()" ref="list" class="dynamia-tree-list" role="tree">
         <li
-          v-for="item in flattenedTree"
+          v-for="(item, index) in flattenedTree"
           :key="item.node.id"
           class="dynamia-tree-item"
           :class="{
@@ -24,6 +24,11 @@
           }"
           :style="{ '--tree-depth': item.depth }"
           role="treeitem"
+          :tabindex="item.node.id === tabId ? 0 : -1"
+          :data-node-id="item.node.id"
+          :aria-level="item.depth + 1"
+          @keydown.self="handleKey($event, index)"
+          @focus="focusedId = item.node.id"
           :aria-expanded="item.hasChildren ? view.expandedIds.value.has(item.node.id) : undefined"
           :aria-selected="view.selectedNode.value?.id === item.node.id"
         >
@@ -40,6 +45,7 @@
             <button
               v-if="item.hasChildren"
               type="button"
+              tabindex="-1"
               class="dynamia-tree-toggle"
               :aria-label="view.expandedIds.value.has(item.node.id) ? 'Collapse' : 'Expand'"
               @click.stop="view.toggle(item.node)"
@@ -78,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import type { TreeNode } from '@dynamia-tools/ui-core';
 import type { VueTreeView } from '../views/VueTreeView.js';
 
@@ -97,6 +103,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [node: TreeNode];
+  /** Enter on a node */
+  open: [node: TreeNode];
 }>();
 
 // ── Build the flat display list from the flat node array ──────────────────────
@@ -141,7 +149,8 @@ const flattenedTree = computed((): FlatItem[] => {
 function appendNodes(nodes: TreeNode[], depth: number, result: FlatItem[]): void {
   for (const node of nodes) {
     const children = childrenMap.value.get(node.id) ?? [];
-    const hasChildren = children.length > 0;
+    // a branch not read yet may have children
+    const hasChildren = children.length > 0 || (props.view.lazy && !props.view.loadedIds.value.has(node.id));
     result.push({ node, depth, hasChildren });
     if (hasChildren && props.view.expandedIds.value.has(node.id)) {
       appendNodes(children, depth + 1, result);
@@ -149,11 +158,57 @@ function appendNodes(nodes: TreeNode[], depth: number, result: FlatItem[]): void
   }
 }
 
+// ── Keyboard (ARIA tree pattern) ──────────────────────────────────────────────
+
+const list = ref<HTMLElement | null>(null);
+const focusedId = ref<string | null>(null);
+
+/** The one node in the tab order: the focused one, else the selected one, else the first */
+const tabId = computed(() => {
+  const visible = flattenedTree.value.map(item => item.node.id);
+  return [focusedId.value, props.view.selectedNode.value?.id].find(id => id != null && visible.includes(id)) ?? visible[0];
+});
+
+function focusAt(index: number): void {
+  const item = flattenedTree.value[index];
+  if (!item) return;
+  focusedId.value = item.node.id;
+  select(item.node);
+  void nextTick(() => Array.from(list.value?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])[index]?.focus());
+}
+
+function handleKey(event: KeyboardEvent, index: number): void {
+  const { node, depth, hasChildren } = flattenedTree.value[index]!;
+  const expanded = props.view.expandedIds.value.has(node.id);
+  switch (event.key) {
+    case 'ArrowDown': focusAt(index + 1); break;
+    case 'ArrowUp': focusAt(index - 1); break;
+    case 'Home': focusAt(0); break;
+    case 'End': focusAt(flattenedTree.value.length - 1); break;
+    case 'ArrowRight':
+      if (hasChildren && !expanded) props.view.expand(node);
+      else if ((flattenedTree.value[index + 1]?.depth ?? 0) > depth) focusAt(index + 1);
+      break;
+    case 'ArrowLeft':
+      if (hasChildren && expanded) props.view.collapse(node);
+      else focusAt(flattenedTree.value.slice(0, index).map(item => item.depth).lastIndexOf(depth - 1));
+      break;
+    case ' ': select(node); break;
+    case 'Enter': select(node); emit('open', node); break;
+    default: return;
+  }
+  event.preventDefault();
+}
+
 // ── Event handlers ────────────────────────────────────────────────────────────
 
-function handleNodeClick(node: TreeNode, hasChildren: boolean): void {
+function select(node: TreeNode): void {
   props.view.selectNode(node);
   emit('select', node);
+}
+
+function handleNodeClick(node: TreeNode, hasChildren: boolean): void {
+  select(node);
   // Expand on first click when the node has children and is not yet expanded
   if (hasChildren && !props.view.expandedIds.value.has(node.id)) {
     props.view.expand(node);

@@ -35,6 +35,9 @@ export interface CrudLabels {
   close: string;
   ok: string;
   noResults: string;
+  /** Tree lists: create under the selected record, and read its branch again */
+  newChild: string;
+  refresh: string;
 }
 
 export interface CrudOptions {
@@ -76,6 +79,8 @@ const DEFAULT_LABELS: CrudLabels = {
   close: 'Close',
   ok: 'OK',
   noResults: 'No results',
+  newChild: 'New child',
+  refresh: 'Refresh',
 };
 
 const CRUD_OPTIONS: InjectionKey<CrudOptions> = Symbol('dynamia-crud-options');

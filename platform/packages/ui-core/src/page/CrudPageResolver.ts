@@ -1,6 +1,7 @@
 // CrudPageResolver: resolves a NavigationNode of type "CrudPage" into entity metadata and view descriptor
 
 import type {DynamiaClient, EntityMetadata, NavigationNode, ViewDescriptor} from '@dynamia-tools/sdk';
+import {dataSetViewTypeOf} from '../view/DataSetViewRegistry.js';
 
 // ── Known navigation page types ───────────────────────────────────────────────
 
@@ -135,7 +136,7 @@ export class CrudPageResolver {
             descriptors.find(d => d.view?.toLowerCase() === 'form') ??
             chosen;
 
-        const dataSetViewType = String(chosen.params?.['dataSetViewType'] ?? 'table').toLowerCase();
+        const dataSetViewType = dataSetViewTypeOf(chosen).toLowerCase();
         const dataSetDescriptor =
             (dataSetViewType === 'tree'
                 ? descriptors.find(d => d.view?.toLowerCase() === 'tree' || d.view?.toLowerCase().includes('tree'))

@@ -7,6 +7,7 @@ import tools.dynamia.commons.ClassMessages;
 import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.CrudControllerAPI;
 import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.crud.CrudTrees;
 import tools.dynamia.navigation.RemoteActionContext;
 import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.query.DataPaginator;
@@ -123,6 +124,7 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
         if (!rules.isEmpty() && id != null && entity != editChecked) {
             rules.checkEdit(stored(entity));
         }
+        verifyTree(id);
         if (children == null) {
             savedEntity = rules.save(entity, crudService, () -> crudService.save(entity, id));
             return;
@@ -136,6 +138,19 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
             write.run();
         }
         children = null; // written: a second save of this pass must not create them again
+    }
+
+    private void verifyTree(Serializable id) {
+        String parentName = id != null ? CrudTrees.parentName(entityClass) : null;
+        if (parentName == null) {
+            return;
+        }
+        Runnable verify = () -> CrudTrees.verifyNoCycle(entityClass, entity, parentName, crudService);
+        if (ReplayTransactions.current() == ReplayTransactions.NONE) {
+            crudService.executeWithinTransaction(verify::run);
+        } else {
+            verify.run();
+        }
     }
 
     @Override

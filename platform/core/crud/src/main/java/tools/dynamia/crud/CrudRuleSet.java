@@ -25,7 +25,9 @@ import tools.dynamia.navigation.Page;
 
 import java.io.Serializable;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -95,6 +97,20 @@ public final class CrudRuleSet {
         var params = QueryParameters.with("id", id).setAutocreateSearcheableStrings(false);
         params.setRestriction(restriction);
         return !crudService.find(entityClass, params).isEmpty();
+    }
+
+    /** @return the filters of {@link CrudRules#onFilters} */
+    public Map<String, Object> filters() {
+        var filters = new LinkedHashMap<String, Object>();
+        rules.forEach(r -> r.onFilters(filters));
+        return filters;
+    }
+
+    /** @return the choices of {@link CrudRules#onOptions} */
+    public Map<String, List<FieldOption>> options() {
+        var options = new LinkedHashMap<String, List<FieldOption>>();
+        rules.forEach(r -> r.onOptions(options));
+        return options;
     }
 
     public void onNew(Object entity) {

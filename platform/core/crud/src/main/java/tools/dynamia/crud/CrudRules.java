@@ -73,6 +73,22 @@ public interface CrudRules<E> {
     default void onQuery(QueryParameters params) {
     }
 
+    /**
+     * Sets the filters the list of the page starts with (field name to value), as `beforeQuery` of a ZK controller does.
+     * They are initial values the user can change or clear, not a limit: that is {@link #onQuery}. Only visible fields of
+     * the table view take effect, with a text, number, boolean, enum or date value.
+     */
+    default void onFilters(java.util.Map<String, Object> filters) {
+    }
+
+    /**
+     * Sets the choices of the fields that need them from the server (field name to options), as a ZK
+     * `componentCustomizer` does for a combobox or a multipickerbox. It only fills the form: validate the chosen value in
+     * {@link #beforeSave}.
+     */
+    default void onOptions(java.util.Map<String, java.util.List<FieldOption>> options) {
+    }
+
     /** Sets the values a new record starts with. */
     default void onNew(E entity) {
     }

@@ -35,16 +35,22 @@ export async function dispatchCrudSave(
   ctx: CrudActionDispatchContext,
   mode: 'create' | 'edit',
   data: Record<string, unknown>,
+  /** Tree CRUD: id of the record the new one goes under; the server sets it */
+  parent?: string,
 ): Promise<unknown> {
   const saveAction = ctx.entityMetadata?.actions?.find(isSaveCrudAction);
   if (saveAction) {
-    const request: ActionExecutionRequest = { data, ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}) };
+    const request: ActionExecutionRequest = {
+      data,
+      ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}),
+      ...(parent !== undefined ? { params: { parent } } : {}),
+    };
     const response = await runActionFlow(ctx.client, saveAction, request, ctx.handlers, ctx.entityClass, ctx.page);
     // the stored record, as the REST path returns it
     return (response.data as { entity?: unknown } | null | undefined)?.entity;
   }
 
-  if (mode === 'create') return ctx.api.create(data);
+  if (mode === 'create') return parent !== undefined ? ctx.api.create(data, { parent }) : ctx.api.create(data);
   const id = data['id'] as string | number | undefined;
   if (id == null) throw new Error('Cannot update entity: "id" field is missing');
   return ctx.api.update(id, data);

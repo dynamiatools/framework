@@ -47,7 +47,11 @@ export const VueFiltersActionRenderer = defineComponent({
     const table = props.view instanceof CrudView ? props.view.tableView : null;
     // Read at render time: the table resolves its columns when it initialises, which can be after this toolbar is created.
     const filterable = () => (table?.getResolvedColumns() ?? [])
-      .map((column: ResolvedField) => ({ column, kind: filterKind(column.fieldClass) }))
+      .map((column: ResolvedField) => ({
+        column,
+        // a filter the page starts with (an enum, a date) has to be seen to be cleared
+        kind: filterKind(column.fieldClass) ?? (values[column.name] !== undefined ? 'text' as const : null),
+      }))
       .filter((entry): entry is { column: ResolvedField; kind: FilterKind } => entry.kind !== null && entry.column.resolvedVisible);
     const values = reactive<Record<string, string>>(
       Object.fromEntries(Object.entries(table?.getFilters() ?? {}).map(([name, value]) => [name, String(value)])),

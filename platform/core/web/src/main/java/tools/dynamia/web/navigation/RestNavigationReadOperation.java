@@ -18,7 +18,11 @@ package tools.dynamia.web.navigation;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
+import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.collect.PagedList;
+import tools.dynamia.crud.CrudTrees;
+import tools.dynamia.domain.util.DomainUtils;
+import tools.dynamia.viewers.util.Viewers;
 import tools.dynamia.crud.CrudPage;
 import tools.dynamia.crud.CrudRuleSet;
 import tools.jackson.core.JacksonException;
@@ -186,6 +190,91 @@ public class RestNavigationReadOperation {
         } catch (JacksonException e) {
             throw new ValidationError("The query is not valid JSON of a QuerySpec: " + e.getOriginalMessage());
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Branch of a tree
+    // -------------------------------------------------------------------------
+
+    /**
+     * A record of a tree as its list shows it.
+     *
+     * @param id    the record id
+     * @param label text of the node
+     */
+    public record TreeNodeData(String id, String label) {
+    }
+
+    /**
+     * The roots of a tree CRUD, or the children of the record in the `parent` request param. The page conditions and the
+     * `CrudRules` apply to every node, and the parent has to be one the user can reach.
+     *
+     * @param path    the CRUD page path
+     * @param request the current HTTP request
+     * @return the nodes, not paginated, as ZK loads a branch
+     * @throws PageNotFoundException when the CRUD is not a tree or the parent cannot be reached
+     */
+    public ResponseEntity<String> tree(String path, HttpServletRequest request) {
+        CrudPage page = ctx.findCrudPage(path);
+        Class entityClass = page.getEntityClass();
+        String parentName = CrudTrees.parentName(entityClass);
+        if (parentName == null) {
+            throw new PageNotFoundException("Not a tree: " + path);
+        }
+
+        QueryBuilder query = QueryBuilder.select().from(entityClass, "e");
+        QueryParameters pageParams = (QueryParameters) page.getAttribute("queryParameters");
+        if (pageParams != null) {
+            query.where(pageParams.clone());
+        }
+        RestNavigationQuerySupport.parseConditions(query, RestNavigationContext.getJsonTableDescriptor(entityClass));
+
+        String parent = request.getParameter("parent");
+        if (parent == null || parent.isBlank()) {
+            query.and("e." + parentName + " is null");
+        } else {
+            long id;
+            try {
+                id = Long.parseLong(parent);
+            } catch (NumberFormatException e) {
+                throw new ValidationError("Invalid parent");
+            }
+            ctx.findInScope(page, id);
+            query.and("e." + parentName + ".id = " + id);
+        }
+
+        String labelName = treeLabel(entityClass);
+        ViewDescriptor tree = Viewers.findViewDescriptor(entityClass, "tree");
+        Object orderBy = tree != null ? tree.getParams().get("orderBy") : null;
+        String order = orderBy != null ? orderBy.toString() : labelName;
+        // only a property of the entity reaches the query
+        if (order != null && ObjectOperations.getPropertyInfo(entityClass, order.split(" ")[0]) != null) {
+            query.orderBy(order);
+        }
+        CrudRuleSet.of(entityClass, page).restrict(query.getQueryParameters());
+
+        List<?> content = ctx.getCrudService().executeQuery(query);
+        var nodes = content.stream().map(record -> {
+            Object label = labelName != null ? ObjectOperations.invokeGetMethod(record, labelName) : null;
+            return new TreeNodeData(String.valueOf(DomainUtils.findEntityId(record)),
+                    String.valueOf(label != null ? label : record));
+        }).toList();
+
+        var result = new ListResult();
+        result.setData(nodes);
+        result.setResponse("OK");
+        return RestNavigationContext.buildJsonResponse((ViewDescriptor) null, result, "OK");
+    }
+
+    /** The property a node shows: `labelName` or `rootLabelField` of the CRUD view, else `name`; null to use toString. */
+    private static String treeLabel(Class<?> entityClass) {
+        var params = Viewers.findViewDescriptor(entityClass, "crud").getParams();
+        for (Object name : new Object[]{params.get("labelName"), params.get(Viewers.PARAM_ROOT_LABEL_FIELD), "name"}) {
+            if (name != null && ObjectOperations.getPropertyInfo(entityClass, name.toString()) != null) {
+                return name.toString();
+            }
+        }
+        return null;
     }
 
     // -------------------------------------------------------------------------

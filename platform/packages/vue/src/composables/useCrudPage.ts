@@ -4,8 +4,7 @@ import { useCrudOptions } from './useCrudOptions.js';
 import { ref, shallowRef, onMounted } from 'vue';
 import type { Ref } from 'vue';
 import { DynamiaApiError } from '@dynamia-tools/sdk';
-import type { ActionMetadata, NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
-import type { TreeNode } from '@dynamia-tools/ui-core';
+import type { ActionMetadata, NavigationNode, DynamiaClient, ViewDescriptor } from '@dynamia-tools/sdk';
 import { ClientActionRegistry, CrudPageResolver } from '@dynamia-tools/ui-core';
 import { VueCrudView } from '../views/VueCrudView.js';
 import { confirmManager } from '@dynamia-tools/ui-core';
@@ -111,16 +110,6 @@ export function useCrudPage(options: UseCrudPageOptions) {
         : pageActions
           ? { ...context.entityMetadata, actions: mergePageActions(context.entityMetadata.actions ?? [], pageActions) }
           : context.entityMetadata;
-      const crudView = new VueCrudView(
-        context.descriptor,
-        viewMetadata,
-        context.formDescriptor,
-        dataSetDescriptor,
-      );
-      if (pageActions) {
-        crudView.pageActions = { page: context.virtualPath, ids: new Set(pageActions.map(action => action.id)) };
-      }
-
       // 3. CRUD resource API bound to the node's virtual path
       const api = client.crud(context.virtualPath);
 
@@ -128,6 +117,17 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const formContext = await Promise.resolve()
         .then(() => api.context())
         .catch(() => null);
+
+      const crudView = new VueCrudView(
+        context.descriptor,
+        viewMetadata,
+        withOptions(context.formDescriptor, formContext?.options),
+        dataSetDescriptor,
+      );
+      if (pageActions) {
+        crudView.pageActions = { page: context.virtualPath, ids: new Set(pageActions.map(action => action.id)) };
+      }
+
       if (formContext?.operations) crudView.operations.value = formContext.operations;
       crudView.defaults = (formContext?.defaults ?? {}) as Record<string, unknown>;
 
@@ -171,12 +171,13 @@ export function useCrudPage(options: UseCrudPageOptions) {
           };
         });
       } else if (crudView.treeView) {
-        crudView.treeView.setLoader(async (params) => {
-          const result = await loadList(params);
-          return {
-            nodes: mapCrudRowsToTreeNodes(result.content, context.descriptor),
-          };
-        });
+        crudView.treeView.setBranchLoader(async (parentId) =>
+          (await api.tree(parentId)).map(({ id, label }) => ({
+            id,
+            label,
+            // numeric like the id of the full record, which replaces it in the form
+            data: { id: /^\d+$/.test(id) ? Number(id) : id },
+          })));
       }
 
       // 5. Wire save handler (create or update) — action-aware: if the entity has a registered
@@ -195,13 +196,20 @@ export function useCrudPage(options: UseCrudPageOptions) {
       };
       crudView.setSaver(async (mode, data) => {
         crudView.errorMessage.value = null;
+        const parent = mode === 'create' ? crudView.newParent.value : null;
+        // unless the user chose another parent in the form, or none
+        const chosen = data[crudView.parentName];
+        const underParent = parent && (chosen === undefined
+          || String((chosen as { id?: unknown } | null)?.id ?? chosen) === parent.id);
         try {
-          crudView.lastSaved = await dispatchCrudSave(dispatchCtx, mode === 'create' ? 'create' : 'edit', data);
+          crudView.lastSaved = await dispatchCrudSave(
+            dispatchCtx, mode === 'create' ? 'create' : 'edit', data, underParent ? parent.id : undefined);
         } catch (e) {
           showServerFieldError(crudView, e);
           throw e;
         }
         // The entity is already saved: a failed reload must not look like a failed save.
+        if (underParent) crudView.treeView?.keepExpanded(parent);
         try {
           await crudView.dataSetView.load();
         } catch (e) {
@@ -233,9 +241,13 @@ export function useCrudPage(options: UseCrudPageOptions) {
         void remove();
       });
 
-      // 7. Initialize and load first page
+      // 7. Initialize and load first page, with the filters the page starts with
       await crudView.initialize();
-      await crudView.dataSetView.load();
+      if (crudView.tableView && formContext?.filters) {
+        await crudView.tableView.setFilters(formContext.filters);
+      } else {
+        await crudView.dataSetView.load();
+      }
 
       view.value = crudView;
     } catch (e) {
@@ -295,34 +307,12 @@ function showServerFieldError(view: VueCrudView, error: unknown): void {
   }
 }
 
-function mapCrudRowsToTreeNodes(rows: unknown[], descriptor: { params?: Record<string, unknown> }): TreeNode[] {
-  const parentFieldName = String(descriptor.params?.['parentName'] ?? 'parentId');
-  const labelFieldName = String(descriptor.params?.['labelName'] ?? 'name');
-
-  return rows
-    .filter((row): row is Record<string, unknown> => !!row && typeof row === 'object')
-    .map((row, index) => {
-      const idValue = row['id'] ?? index;
-      const labelValue = row[labelFieldName] ?? row['label'] ?? row['title'] ?? row['id'] ?? `Node ${index + 1}`;
-      const parentValue = row[parentFieldName];
-      const parentId = extractParentId(parentValue);
-
-      return {
-        id: String(idValue),
-        label: String(labelValue),
-        ...(parentId ? { parentId } : {}),
-        data: row,
-      };
-    });
+/** The form descriptor with the choices the server publishes for its fields. */
+function withOptions(descriptor: ViewDescriptor, options: Record<string, unknown> | undefined): ViewDescriptor {
+  if (!options) return descriptor;
+  return {
+    ...descriptor,
+    fields: descriptor.fields.map(field =>
+      options[field.name] ? { ...field, params: { ...field.params, options: options[field.name] } } : field),
+  };
 }
-
-function extractParentId(parentValue: unknown): string | undefined {
-  if (parentValue == null) return undefined;
-  if (typeof parentValue === 'object') {
-    const parentRecord = parentValue as Record<string, unknown>;
-    const id = parentRecord['id'];
-    return id != null ? String(id) : undefined;
-  }
-  return String(parentValue);
-}
-

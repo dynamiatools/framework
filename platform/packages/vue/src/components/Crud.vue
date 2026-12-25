@@ -22,6 +22,18 @@
           @action-response="emit('action-response', $event)"
           @action-error="emit('action-error', $event)"
         />
+        <template v-if="view.showDataSet.value && view.treeView?.lazy">
+          <button
+            v-if="canCreate"
+            type="button"
+            class="dynamia-crud-new-child"
+            :disabled="!view.treeView.selectedNode.value"
+            @click="view.startCreateChild(view.treeView.selectedNode.value!)"
+          >
+            {{ labels.newChild }}
+          </button>
+          <button type="button" class="dynamia-crud-refresh" @click="refreshBranch">{{ labels.refresh }}</button>
+        </template>
         <template v-if="toolbarRowActions && view.showDataSet.value && view.tableView">
           <!-- The actions of the selected row; a disabled fieldset disables its buttons -->
           <fieldset class="dynamia-crud-selection" :disabled="!selected">
@@ -124,6 +136,7 @@
         :view="view.treeView!"
         :read-only="readOnly ?? false"
         @select="handleTreeSelect"
+        @open="openRow($event.data ?? $event)"
       >
         <template #actions="{ node }">
           <slot name="node-actions" :node="node">
@@ -257,6 +270,7 @@ const formTitle = computed(() => {
 async function saveAnd(next: 'edit' | 'new') {
   if (!props.view.formView.validate()) return;
   const values = { ...props.view.formView.values.value };
+  const parent = props.view.newParent.value;
   try {
     await props.view.save();
   } catch {
@@ -264,7 +278,8 @@ async function saveAnd(next: 'edit' | 'new') {
   }
   emit('save', values);
   if (next === 'new') {
-    props.view.startCreate();
+    if (parent) props.view.startCreateChild(parent); // another child of the same record
+    else props.view.startCreate();
     return;
   }
   const saved = (props.view.lastSaved as { data?: unknown } | null)?.data ?? props.view.lastSaved ?? values;
@@ -314,6 +329,18 @@ function openView(row: unknown) {
 function closeForm() {
   viewing.value = false;
   props.view.cancelEdit();
+}
+
+function refreshBranch() {
+  const tree = props.view.treeView;
+  if (!tree) return;
+  const selected = tree.selectedNode.value;
+  if (selected) {
+    tree.keepExpanded(selected);
+    void tree.reloadBranch(selected);
+  } else {
+    void tree.load().catch(() => {}); // the tree shows the error
+  }
 }
 
 const exporting = ref(false);

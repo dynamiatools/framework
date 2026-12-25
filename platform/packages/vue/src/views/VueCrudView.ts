@@ -2,7 +2,8 @@
 
 import { ref, computed } from 'vue';
 import type { Ref, ComputedRef } from 'vue';
-import { CrudView } from '@dynamia-tools/ui-core';
+import { dataSetViewTypeOf, CrudView } from '@dynamia-tools/ui-core';
+import type { TreeNode } from '@dynamia-tools/ui-core';
 import type { CrudMode } from '@dynamia-tools/ui-core';
 import type { ViewDescriptor, EntityMetadata } from '@dynamia-tools/sdk';
 import { VueFormView } from './VueFormView.js';
@@ -41,7 +42,7 @@ export class VueCrudView extends CrudView {
 
   /** Vue-reactive DataSetView (VueTableView or VueTreeView depending on descriptor) */
   override readonly dataSetView: VueTableView | VueTreeView = (() => {
-    const type = String(this.descriptor.params['dataSetViewType'] ?? 'table');
+    const type = dataSetViewTypeOf(this.descriptor);
     return vueDataSetViewRegistry.resolve(type, this.descriptor, this.entityMetadata) as VueTableView | VueTreeView;
   })();
 
@@ -86,9 +87,8 @@ export class VueCrudView extends CrudView {
     // Allow CRUD descriptor (actions/params) and dataset descriptor (table fields)
     // to be resolved independently.
     if (dataSetDescriptor) {
-      const dataSetViewType = String(
-        descriptor.params?.['dataSetViewType'] ?? dataSetDescriptor.params?.['dataSetViewType'] ?? 'table',
-      );
+      const declared = dataSetViewTypeOf(descriptor);
+      const dataSetViewType = declared === 'table' ? dataSetViewTypeOf(dataSetDescriptor) : declared;
       (this as { dataSetView: VueTableView | VueTreeView }).dataSetView =
         vueDataSetViewRegistry.resolve(dataSetViewType, dataSetDescriptor, entityMetadata) as VueTableView | VueTreeView;
     }
@@ -117,12 +117,30 @@ export class VueCrudView extends CrudView {
   // ── Mode transitions ──────────────────────────────────────────────────────
 
   override startCreate(): void {
+    this.newParent.value = null;
     super.startCreate();
     this.formView.values.value = JSON.parse(JSON.stringify(this.defaults)) as Record<string, unknown>;
     this.mode.value = 'create';
   }
 
+  /** In a tree CRUD, the node the record being created goes under; null for a root */
+  readonly newParent: Ref<TreeNode | null> = ref(null);
+
+  /** The property of a tree entity pointing to its parent */
+  get parentName(): string {
+    return String(this.descriptor.params['parentName'] ?? 'parent');
+  }
+
+  /** Starts creating a child of `node`: the form opens with it as the parent. */
+  startCreateChild(node: TreeNode): void {
+    this.startCreate();
+    this.newParent.value = node;
+    const id = /^\d+$/.test(node.id) ? Number(node.id) : node.id;
+    this.formView.values.value = { ...this.formView.values.value, [this.parentName]: { id, name: node.label } };
+  }
+
   override startEdit(entity: unknown): void {
+    this.newParent.value = null;
     super.startEdit(entity);
     this.mode.value = 'edit';
   }

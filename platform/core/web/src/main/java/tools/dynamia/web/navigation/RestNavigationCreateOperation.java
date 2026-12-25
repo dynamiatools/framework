@@ -30,6 +30,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import tools.dynamia.crud.CrudPage;
 import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.crud.CrudTrees;
 import tools.dynamia.viewers.JsonView;
 import tools.dynamia.viewers.ViewDescriptor;
 
@@ -94,6 +95,10 @@ public class RestNavigationCreateOperation {
         });
         var rules = CrudRuleSet.of(entityClass, page);
         rules.applyNew(value, name -> json.has(name) || json.propertyNames().stream().anyMatch(key -> key.startsWith(name + ".")));
+        String parentId = request != null ? request.getParameter("parent") : null;
+        if (parentId != null && !parentId.isBlank()) {
+            setParent(page, value, parentId);
+        }
         var crudService = ctx.getCrudService();
         Object newEntity;
         if (!withChildren) {
@@ -109,6 +114,23 @@ public class RestNavigationCreateOperation {
         }
 
         return RestNavigationContext.buildJsonResponse(descriptor, newEntity, "Created Successfully");
+    }
+
+    /** A new record of a tree goes under a record the user can reach, whatever parent the body says. */
+    private void setParent(CrudPage page, Object value, String parentId) {
+        String parentName = CrudTrees.parentName(page.getEntityClass());
+        if (parentName == null) {
+            throw new ValidationError("This list is not a tree");
+        }
+        long id;
+        try {
+            id = Long.parseLong(parentId);
+        } catch (NumberFormatException e) {
+            throw new ValidationError("Invalid parent");
+        }
+        Object parent = ctx.findInScope(page, id);
+        ctx.verifyReference(page, parent);
+        ObjectOperations.invokeSetMethod(value, parentName, parent);
     }
 }
 
