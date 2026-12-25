@@ -25,9 +25,21 @@ component, in this order:
    an unknown `component: fancything` on a boolean is still a checkbox, on a number a number box. Only when not even the
    type is known is a plain text input shown.
 
-Identifiers defined in `FieldComponent` that have no Vue component yet (`doublespinner`, `timebox`, `listbox`,
-`colorpicker`, `htmleditor`, `sliderbox`, `numberrangebox`, `imagebox`, `entityfileimage`, `enumiconimage`, `crudview`,
-`printercombobox`, `providermultipickerbox`) therefore draw the one of their field type.
+Identifiers defined in `FieldComponent` that have no Vue component yet (`doublespinner`, `listbox`, `colorpicker`,
+`htmleditor`, `sliderbox`, `numberrangebox`, `imagebox`, `entityfileimage`, `enumiconimage`, `crudview`,
+`printercombobox`) therefore draw the one of their field type.
+
+Pickers and embedded views:
+
+| Name | Value | params |
+|---|---|---|
+| `providerpickerbox` | provider id | `className` (`idField`, `nameField`, `iconField` are read by the server) |
+| `providermultipickerbox` | ids, comma separated | the same |
+| `multipickerbox` | comma separated text | `options` / `values`; without them the text is edited (a ZK `componentCustomizer` does not run) |
+| `viewer` | untouched (read-only) | `viewType` (`table`), `descriptorId`, `beanClass`; `inplace` editing is not supported |
+
+Providers come from `GET /apps/api/metadata/providers?type=&field=`, answered only when a descriptor of an accessible
+`CrudPage` entity declares that `className` for that field.
 
 A theme registers its own implementations once, before mounting. `theme-dynamical-vue` does it in
 `src/lib/fieldComponents.ts` with the TailAdmin components (`ext/input/Rating`, `ui/Badge`, `ext/display/Status`):

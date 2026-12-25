@@ -24,6 +24,10 @@ const BUILTIN: Record<string, Loader> = {
   [FieldComponents.CoolLabel]: () => import('./CoolLabel.vue'),
   [FieldComponents.Link]: () => import('./Link.vue'),
   [FieldComponents.Textareabox]: () => import('./Textareabox.vue'),
+  [FieldComponents.ProviderPickerbox]: () => import('./ProviderPickerbox.vue'),
+  [FieldComponents.ProviderMultiPickerbox]: () => import('./ProviderMultiPickerbox.vue'),
+  [FieldComponents.Multipickerbox]: () => import('./Multipickerbox.vue'),
+  [FieldComponents.Viewer]: () => import('./EmbeddedViewer.vue'),
   // Basic versions of names a theme usually draws better (it registers its own in FieldComponentRegistry).
   rating: () => import('./Rating.vue'),
   switch: () => import('./Checkbox.vue'),
@@ -40,7 +44,8 @@ const INPUT_ONLY = new Set<string>([
   FieldComponents.Textbox, FieldComponents.Intbox, FieldComponents.Longbox, FieldComponents.Decimalbox,
   FieldComponents.Spinner, FieldComponents.Doublespinner, FieldComponents.Combobox, FieldComponents.Datebox,
   FieldComponents.Timebox, FieldComponents.Textareabox, FieldComponents.EntityPicker,
-  FieldComponents.EntityRefPicker, FieldComponents.EntityRefMultiPicker,
+  FieldComponents.EntityRefPicker, FieldComponents.EntityRefMultiPicker, FieldComponents.ProviderPickerbox,
+  FieldComponents.ProviderMultiPickerbox, FieldComponents.Multipickerbox, FieldComponents.Viewer,
 ]);
 
 const asyncCache = new Map<Loader, Component>();

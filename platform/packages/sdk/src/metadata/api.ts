@@ -6,6 +6,7 @@ import type {
     EntityMetadata,
     EntityReference,
     NavigationTree,
+    ProviderOption,
     ViewDescriptor,
 } from './types.js';
 
@@ -78,6 +79,18 @@ export class MetadataApi {
     /** GET /apps/api/metadata/entities/ref/{alias}/search?q={query} — Search entity references */
     findEntityReferences(alias: string, query: string): Promise<EntityReference[]> {
         return this.http.get(`/apps/api/metadata/entities/ref/${encodeURIComponent(alias)}/search?q=${encodeURIComponent(query)}`);
+    }
+
+    /**
+     * GET /apps/api/metadata/providers?type={className}&field={field} — The providers of a `providerpickerbox` or
+     * `providermultipickerbox` field. The server answers only for a type that a descriptor of an accessible page declares
+     * for that field, and 404 otherwise.
+     *
+     * @param type - `params.className` of the field
+     * @param field - name of the field in the descriptor
+     */
+    findProviders(type: string, field: string): Promise<ProviderOption[]> {
+        return this.http.get(`/apps/api/metadata/providers?type=${encodeURIComponent(type)}&field=${encodeURIComponent(field)}`);
     }
 
     /**
