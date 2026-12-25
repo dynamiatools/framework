@@ -35,7 +35,10 @@ import java.time.LocalDate;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * @author Mario A. Serrano Leones
@@ -73,8 +76,17 @@ public class DefaultFieldCustomizerTest {
         Field comboField = new Field("test");
         comboField.setComponent("combobox");
         fc.customize("form", comboField);
-        assertEquals(Boolean.TRUE, comboField.getParams().get("readonly"));
 
+        // a readonly field is not writable through the REST API: the pick-only default stays on the ZK component
+        assertNull(comboField.getParams().get("readonly"));
+        var pickOnly = new Combobox();
+        DefaultFieldCustomizer.applyComboboxDefaults(comboField, pickOnly);
+        assertTrue(pickOnly.isReadonly());
+
+        comboField.addParam("readonly", false);
+        var freeText = new Combobox();
+        DefaultFieldCustomizer.applyComboboxDefaults(comboField, freeText);
+        assertFalse(freeText.isReadonly());
     }
 
     @Test

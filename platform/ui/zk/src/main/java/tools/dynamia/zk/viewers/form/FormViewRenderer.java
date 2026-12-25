@@ -46,6 +46,7 @@ import tools.dynamia.zk.ui.Import;
 import tools.dynamia.zk.util.ZKBindingUtil;
 import tools.dynamia.zk.util.ZKUtil;
 import tools.dynamia.zk.viewers.ZKViewersUtil;
+import tools.dynamia.zk.viewers.DefaultFieldCustomizer;
 
 import java.util.Collection;
 import java.util.List;
@@ -405,6 +406,7 @@ public class FormViewRenderer<T> implements ViewRenderer<T> {
             component = new Label();
         } else {
             component = (Component) ObjectOperations.newInstance(field.getComponentClass());
+            DefaultFieldCustomizer.applyComboboxDefaults(field, component);
         }
         ComponentCustomizerUtil.customizeComponent(field, component, field.getComponentCustomizer());
         component.setAttribute(Viewers.ATTRIBUTE_FORM_VIEW, view);

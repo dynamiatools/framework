@@ -42,6 +42,7 @@ import tools.dynamia.zk.BindingComponentIndex;
 import tools.dynamia.zk.converters.Util;
 import tools.dynamia.zk.ui.IconImage;
 import tools.dynamia.zk.util.ZKBindingUtil;
+import tools.dynamia.zk.viewers.DefaultFieldCustomizer;
 
 import java.util.HashMap;
 import java.util.List;
@@ -195,6 +196,7 @@ public class TreeViewRowRenderer<E> implements TreeitemRenderer<TreeViewNode<E>>
 
     protected Component createFieldComponent(TreeViewNode<E> node, Object cellValue, Field field, Treecell cell, int colIndex) {
         Component comp = (Component) ObjectOperations.newInstance(field.getComponentClass());
+        DefaultFieldCustomizer.applyComboboxDefaults(field, comp);
         comp.setParent(cell);
 
         if (colIndex == 0 && node.getIcon() != null) {

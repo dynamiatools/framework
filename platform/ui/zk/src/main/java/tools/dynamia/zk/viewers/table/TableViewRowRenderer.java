@@ -45,6 +45,7 @@ import tools.dynamia.zk.converters.Util;
 import tools.dynamia.zk.ui.Import;
 import tools.dynamia.zk.util.ZKBindingUtil;
 import tools.dynamia.zk.util.ZKUtil;
+import tools.dynamia.zk.viewers.DefaultFieldCustomizer;
 
 import java.util.HashMap;
 import java.util.List;
@@ -338,6 +339,7 @@ public class TableViewRowRenderer implements ListitemRenderer<Object> {
         Component component = (Component) ObjectOperations.newInstance(componentClass);
         if (component != null) {
             ZKUtil.changeReadOnly(component, tableView.isReadonly());
+            DefaultFieldCustomizer.applyComboboxDefaults(field, component);
         }
 
         return component;
