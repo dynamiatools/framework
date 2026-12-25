@@ -4,7 +4,7 @@
     <div v-if="view.showDataSet.value || (!toolbarRowActions && toolbarActions.length > 0)" class="dynamia-crud-toolbar">
       <slot name="toolbar">
         <button
-          v-if="!readOnly && view.showDataSet.value && !hasCreateAction"
+          v-if="canCreate && view.showDataSet.value && !hasCreateAction"
           type="button"
           class="dynamia-crud-new-btn"
           @click="view.startCreate()"
@@ -73,7 +73,7 @@
         v-if="view.dataSetView.isTableView()"
         :view="view.tableView!"
         :read-only="readOnly ?? false"
-        @open="!readOnly && view.startEdit($event)"
+        @open="openRow"
       >
         <template v-if="!toolbarRowActions" #actions="{ row }">
           <slot name="row-actions" :row="row">
@@ -132,15 +132,17 @@
     <Form
       v-if="view.showForm.value"
       :view="view.formView"
-      :read-only="readOnly ?? false"
+      :read-only="formReadOnly"
       :saving="view.isLoading.value"
       @submit="handleSave"
       @cancel="view.cancelEdit()"
     >
       <template v-if="formShortcuts" #actions>
-        <button type="submit" :disabled="view.isLoading.value">{{ labels.save }}</button>
-        <button type="button" :disabled="view.isLoading.value" @click="saveAnd('edit')">{{ labels.saveAndEdit }}</button>
-        <button type="button" :disabled="view.isLoading.value" @click="saveAnd('new')">{{ labels.saveAndNew }}</button>
+        <template v-if="!formReadOnly">
+          <button type="submit" :disabled="view.isLoading.value">{{ labels.save }}</button>
+          <button type="button" :disabled="view.isLoading.value" @click="saveAnd('edit')">{{ labels.saveAndEdit }}</button>
+          <button v-if="canCreate" type="button" :disabled="view.isLoading.value" @click="saveAnd('new')">{{ labels.saveAndNew }}</button>
+        </template>
         <button type="button" @click="view.cancelEdit()">{{ labels.cancel }}</button>
       </template>
     </Form>
@@ -164,6 +166,7 @@ import RowActions from './RowActions.vue';
 import {
   isCancelCrudAction,
   isCreateCrudAction,
+  isDeleteCrudAction,
   isEditCrudAction,
   isSaveCrudAction,
 } from '../actions/crudActionUtils.js';
@@ -249,13 +252,28 @@ function isRowAction(action: ActionMetadata): boolean {
 
 const rowActions = computed(() => resolvedActions.value.filter(isRowAction));
 // Only the actions that declare `menuSupported` go to the row menu (a server that does not send the flag lists all).
-const menuActions = computed(() => rowActions.value.filter(action => action.menuSupported !== false));
+const menuActions = computed(() => rowActions.value.filter(action => action.menuSupported !== false
+  && (operations.value.delete || !isDeleteCrudAction(action))
+  && (operations.value.update || !isEditCrudAction(action))));
 // Save and Cancel are the form's own buttons, so they are not repeated in the toolbar.
 const toolbarActions = computed(() => resolvedActions.value.filter(
-  action => !isRowAction(action) && !isSaveCrudAction(action) && !isCancelCrudAction(action),
+  action => !isRowAction(action) && !isSaveCrudAction(action) && !isCancelCrudAction(action)
+    && (canCreate.value || !isCreateCrudAction(action)),
 ));
+// What the page forbids is not offered. A record that cannot be updated still opens, to be seen.
+const operations = computed(() => props.view.operations?.value ?? { create: true, update: true, delete: true });
+const canCreate = computed(() => !props.readOnly && operations.value.create);
+const formReadOnly = computed(() => props.readOnly
+  || (props.view.mode.value === 'create' ? !operations.value.create : !operations.value.update));
 const hasCreateAction = computed(() => resolvedActions.value.some(action => isCreateCrudAction(action)));
 const hasEditAction = computed(() => rowActions.value.some(action => isEditCrudAction(action)));
+
+// A list with nothing to show of one record (a history without form) does not open an empty one.
+function openRow(row: unknown) {
+  if (!props.readOnly && (operations.value.update || props.view.formView.descriptor.fields.length > 0)) {
+    props.view.startEdit(row);
+  }
+}
 
 async function handleSave(values: Record<string, unknown>) {
   try {

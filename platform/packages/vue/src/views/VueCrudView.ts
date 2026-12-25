@@ -118,6 +118,7 @@ export class VueCrudView extends CrudView {
 
   override startCreate(): void {
     super.startCreate();
+    this.formView.values.value = JSON.parse(JSON.stringify(this.defaults)) as Record<string, unknown>;
     this.mode.value = 'create';
   }
 
@@ -130,6 +131,11 @@ export class VueCrudView extends CrudView {
     super.cancelEdit();
     this.mode.value = 'list';
   }
+
+  /** Writes the current user may do on this page; all until the server says otherwise */
+  readonly operations: Ref<{ create: boolean; update: boolean; delete: boolean }> = ref({ create: true, update: true, delete: true });
+  /** Values a new record starts with */
+  defaults: Record<string, unknown> = {};
 
   /** What the server answered to the last save */
   lastSaved: unknown = null;

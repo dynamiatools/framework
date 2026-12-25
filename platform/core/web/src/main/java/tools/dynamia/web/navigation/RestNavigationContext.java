@@ -199,10 +199,17 @@ public class RestNavigationContext {
      * @throws NavigationNotAllowedException if the operation is denied
      */
     public void verifyOperation(Page page, RestNavigationAuthorizer.Operation operation) {
-        var authorizers = Containers.get().findObjects(RestNavigationAuthorizer.class);
-        if (authorizers != null && !authorizers.stream().allMatch(a -> a.isAllowed(page, operation))) {
+        if (!isOperationAllowed(page, operation)) {
             throw new NavigationNotAllowedException(page, operation + " not allowed on " + page.getVirtualPath());
         }
+    }
+
+    /**
+     * Whether every {@link RestNavigationAuthorizer} allows the operation on the page.
+     */
+    public boolean isOperationAllowed(Page page, RestNavigationAuthorizer.Operation operation) {
+        var authorizers = Containers.get().findObjects(RestNavigationAuthorizer.class);
+        return authorizers == null || authorizers.stream().allMatch(a -> a.isAllowed(page, operation));
     }
 
     /**

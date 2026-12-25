@@ -9,6 +9,17 @@ import type { CrudListResult, CrudQueryParams, CrudRawResponse, QuerySpec } from
  *   { data: T[], pageable: { page, pageSize, totalSize, pagesNumber, ... }, response: "OK" }
  * The SDK normalises this into CrudListResult<T>.
  */
+export interface CrudOperations {
+  create: boolean;
+  update: boolean;
+  delete: boolean;
+}
+
+export interface CrudContext<T = unknown> {
+  operations: CrudOperations;
+  defaults?: Partial<T>;
+}
+
 export class CrudResourceApi<T = unknown> {
   private readonly http: HttpClient;
   private readonly basePath: string;
@@ -56,6 +67,11 @@ export class CrudResourceApi<T = unknown> {
       return result.data;
     }
     return result as T;
+  }
+
+  /** GET /api/{path}/_context — what the user may do on this page and the values a new record starts with */
+  context(): Promise<CrudContext<T>> {
+    return this.http.get<CrudContext<T>>(`${this.basePath}/_context`);
   }
 
   /** POST /api/{path} — Create */

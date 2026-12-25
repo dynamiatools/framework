@@ -14,6 +14,7 @@ const BUILTIN: Record<string, Loader> = {
   [FieldComponents.Combobox]: () => import('./Combobox.vue'),
   [FieldComponents.Datebox]: () => import('./Datebox.vue'),
   [FieldComponents.Checkbox]: () => import('./Checkbox.vue'),
+  [FieldComponents.Timebox]: () => import('./Timebox.vue'),
   [FieldComponents.EntityPicker]: () => import('./EntityPicker.vue'),
   [FieldComponents.EntityRefPicker]: () => import('./EntityRefPicker.vue'),
   [FieldComponents.EntityRefMultiPicker]: () => import('./EntityRefMultiPicker.vue'),

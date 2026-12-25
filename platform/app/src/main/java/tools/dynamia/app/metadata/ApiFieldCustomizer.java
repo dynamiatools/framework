@@ -53,7 +53,8 @@ public class ApiFieldCustomizer implements FieldCustomizer, Loggable {
     /**
      * Properties tried, in order, to search a referenced entity by text.
      */
-    private static final List<String> SEARCH_PROPERTIES = List.of("name", "title", "fullName", "label", "description");
+    private static final List<String> SEARCH_PROPERTIES = List.of("name", "title", "fullName", "label", "description",
+            "nombre", "nombres", "titulo", "descripcion");
 
     private final ConfigurableListableBeanFactory beanFactory;
 

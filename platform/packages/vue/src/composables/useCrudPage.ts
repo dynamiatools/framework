@@ -106,6 +106,13 @@ export function useCrudPage(options: UseCrudPageOptions) {
       // 3. CRUD resource API bound to the node's virtual path
       const api = client.crud(context.virtualPath);
 
+      // Without it (an older server) everything is offered and the server still rejects what is not allowed.
+      const formContext = await Promise.resolve()
+        .then(() => api.context())
+        .catch(() => null);
+      if (formContext?.operations) crudView.operations.value = formContext.operations;
+      crudView.defaults = (formContext?.defaults ?? {}) as Record<string, unknown>;
+
       // The list rows carry only the table columns: load the complete entity when editing starts.
       crudView.setEntityLoader(async (row) => {
         const id = (row as Record<string, unknown>)['id'] as string | number | undefined;

@@ -20,7 +20,15 @@ import static tools.dynamia.viewers.ViewDescriptorBuilder.viewDescriptor;
 
 class JsonViewWriteTest {
 
-    public enum Contract {FIXED, OPEN}
+    public enum Contract {
+        FIXED, OPEN;
+
+        // A label different from the name, as many enums of an application have
+        @Override
+        public String toString() {
+            return "Contract " + name().toLowerCase();
+        }
+    }
 
     public static class Employee {
         private LocalDate birthDate;

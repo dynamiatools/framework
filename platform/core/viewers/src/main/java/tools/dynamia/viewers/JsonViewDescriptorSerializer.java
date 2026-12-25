@@ -404,11 +404,19 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
             writeTemporalField(gen, fieldName, (TemporalAccessor) fieldValue);
         } else if (fieldValue instanceof Boolean) {
             gen.writeBooleanProperty(fieldName, (Boolean) fieldValue);
+        } else if (fieldValue instanceof Enum<?> constant && isFormView()) {
+            // A form is sent back to be saved, which reads the constant name, not the label of toString()
+            gen.writeStringProperty(fieldName, constant.name());
         } else if (DomainUtils.isEntity(fieldValue)) {
             writeEntity(gen, fieldName, fieldValue);
         } else if (fieldValue != null) {
             gen.writePOJOProperty(fieldName, fieldValue);
         }
+    }
+
+    private boolean isFormView() {
+        var type = viewDescriptor.getViewTypeName();
+        return "form".equals(type) || "json-form".equals(type);
     }
 
     private void writeEntity(JsonGenerator gen, String fieldName, Object entity) {
