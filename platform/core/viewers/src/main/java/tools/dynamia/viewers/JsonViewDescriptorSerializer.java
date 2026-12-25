@@ -361,7 +361,7 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
         EntityReferenceRepository<Serializable> repository = DomainUtils.getEntityReferenceRepositoryByAlias(reference.value());
         EntityReference<?> entityReference = repository != null ? repository.load((Serializable) fieldValue) : null;
         if (entityReference != null) {
-            gen.writeStartObject(fieldName);
+            gen.writeObjectPropertyStart(fieldName);
             writeField(gen, "id", entityReference.getId());
             writeField(gen, "name", entityReference.getName());
             gen.writeEndObject();

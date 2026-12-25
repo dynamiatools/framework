@@ -128,6 +128,7 @@ export class FieldResolver {
     if (field.label) return field.label;
     // Convert camelCase to Title Case
     return field.name
+      .slice(field.name.lastIndexOf('.') + 1)
       .replace(/([A-Z])/g, ' $1')
       .replace(/^./, s => s.toUpperCase())
       .trim();

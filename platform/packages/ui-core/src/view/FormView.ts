@@ -1,6 +1,7 @@
 // FormView: handles form field logic, layout, values and validation
 
 import type { ViewDescriptor, EntityMetadata } from '@dynamia-tools/sdk';
+import { getPath, setPath } from '../utils/paths.js';
 import { View } from './View.js';
 import { ViewTypes } from './ViewType.js';
 import type { ResolvedField } from '../types/field.js';
@@ -57,7 +58,7 @@ export class FormView extends View {
     const errors: Record<string, string> = {};
     for (const field of this._resolvedFields) {
       if (field.resolvedRequired && field.resolvedVisible) {
-        const value = this.state.values[field.name];
+        const value = this.getFieldValue(field.name);
         if (value === undefined || value === null || value === '') {
           errors[field.name] = `${field.resolvedLabel} is required`;
         }
@@ -80,11 +81,11 @@ export class FormView extends View {
   override setReadOnly(readOnly: boolean): void { this._readOnly = readOnly; }
 
   /** Get the value of a specific field */
-  getFieldValue(field: string): unknown { return this.state.values[field]; }
+  getFieldValue(field: string): unknown { return getPath(this.state.values, field); }
 
   /** Set the value of a specific field and emit change event */
   setFieldValue(field: string, value: unknown): void {
-    this.state.values[field] = value;
+    setPath(this.state.values, field, value);
     this.state.dirty = true;
     this.emit('change', { field, value });
   }

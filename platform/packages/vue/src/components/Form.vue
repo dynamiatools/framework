@@ -40,7 +40,7 @@
               <Field
                   :field="field"
                   :view="view"
-                  :model-value="view.values.value[field.name]"
+                  :model-value="view.getFieldValue(field.name)"
                   @update:model-value="val => view.setFieldValue(field.name, val)"
               />
               <span v-if="view.errors.value[field.name]" class="dynamia-field-error">

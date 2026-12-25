@@ -41,6 +41,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.Temporal;
 import java.time.temporal.TemporalAccessor;
+import java.util.stream.Collectors;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -101,6 +102,10 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
 
         for (Map.Entry<String, List<Field>> entry : groups.entrySet()) {
             List<Field> groupFields = entry.getValue();
+            JsonNode rootNode = node.get(entry.getKey());
+            if (rootNode != null && applyEmbedded(descriptor, object, entry.getKey(), rootNode)) {
+                continue;
+            }
             boolean isPathGroup = groupFields.size() > 1 || groupFields.getFirst().getName().contains(".");
 
             if (isPathGroup) {
@@ -273,20 +278,39 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
     }
 
     /**
-     * Whether the property is an embedded value object received as a JSON object, to be applied with
-     * {@link #applyEmbedded(Object, PropertyInfo, JsonNode)}.
-     */
-    public static boolean isEmbedded(PropertyInfo info, JsonNode node) {
-        return node.isObject() && Arrays.stream(info.getType().getAnnotations())
-                .anyMatch(a -> "Embeddable".equals(a.annotationType().getSimpleName()));
-    }
-
-    /**
-     * Sets on an embedded value the properties the JSON object brings; the rest keep their value.
+     * Applies a JSON object to an embedded value of the owner (`contact: {email: ...}`), keeping the properties it does
+     * not bring. The descriptor can declare the whole value (`contact`) or only some of its properties
+     * (`contact.email`); in the second case the others are ignored.
      *
+     * @return false if the key is not an embedded value declared by the descriptor, so nothing was done
      * @throws ValidationError if one of the values cannot be converted
      */
-    public static void applyEmbedded(Object owner, PropertyInfo info, JsonNode node) {
+    public static boolean applyEmbedded(ViewDescriptor descriptor, Object owner, String key, JsonNode node) {
+        if (!node.isObject() || isTenantField(key)) {
+            return false;
+        }
+        PropertyInfo info = ObjectOperations.getPropertyInfo(owner.getClass(), key);
+        if (info == null || !isEmbeddable(info.getType()) || info.isAnnotationPresent(JsonIgnore.class)) {
+            return false;
+        }
+        String prefix = key + ".";
+        Set<String> declared = Viewers.getFields(descriptor).stream()
+                .map(Field::getName)
+                .filter(name -> name.startsWith(prefix))
+                .map(name -> name.substring(prefix.length()))
+                .collect(Collectors.toSet());
+        if (declared.isEmpty() && descriptor.getField(key) == null) {
+            return false;
+        }
+        applyProperties(owner, info, node, declared, "");
+        return true;
+    }
+
+    private static boolean isEmbeddable(Class<?> type) {
+        return Arrays.stream(type.getAnnotations()).anyMatch(a -> "Embeddable".equals(a.annotationType().getSimpleName()));
+    }
+
+    private static void applyProperties(Object owner, PropertyInfo info, JsonNode node, Set<String> declared, String path) {
         Object value = ObjectOperations.invokeGetMethod(owner, info);
         if (value == null) {
             value = ObjectOperations.newInstance(info.getType());
@@ -294,22 +318,25 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
         }
         for (var entry : node.properties()) {
             PropertyInfo property = ObjectOperations.getPropertyInfo(info.getType(), entry.getKey());
-            if (property == null || property.getWriteMethod() == null || isTenantField(property.getName())) {
+            if (property == null || "class".equals(entry.getKey()) || isTenantField(property.getName())) {
                 continue;
             }
-            if (isEmbedded(property, entry.getValue())) {
-                applyEmbedded(value, property, entry.getValue());
-            } else {
-                ObjectOperations.invokeSetMethod(value, property, getNodeValue(property, entry.getValue()));
+            String name = path + entry.getKey();
+            if (entry.getValue().isObject() && isEmbeddable(property.getType())) {
+                applyProperties(value, property, entry.getValue(), declared, name + ".");
+            } else if (declared.isEmpty() || declared.contains(name)) {
+                Object propertyValue = getNodeValue(property, entry.getValue());
+                try {
+                    // by name: fluent setters are not seen as write methods by Java introspection
+                    ObjectOperations.invokeSetMethod(value, entry.getKey(), propertyValue);
+                } catch (ReflectionException e) {
+                    LOGGER.warn("Cannot set " + name + ": " + e.getMessage());
+                }
             }
         }
     }
 
     private void setSimpleField(Object object, Field field, PropertyInfo fieldInfo, JsonNode fieldNode) {
-        if (isEmbedded(fieldInfo, fieldNode)) {
-            applyEmbedded(object, fieldInfo, fieldNode);
-            return;
-        }
         String fieldName = field.getName();
         Object fieldValue = getNodeValue(fieldInfo, fieldNode, formatOf(field));
         try {

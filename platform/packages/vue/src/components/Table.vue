@@ -38,7 +38,7 @@
               <Field
                 v-if="isCellComponent(col)"
                 :field="col"
-                :model-value="(row as Record<string, unknown>)[col.name]"
+                :model-value="getPath(row, col.name)"
                 read-only
               />
               <template v-else>{{ cellValue(row, col) }}</template>
@@ -76,6 +76,7 @@
 <script setup lang="ts">
 import type { VueTableView } from '../views/VueTableView.js';
 import Field from './Field.vue';
+import { getPath } from '@dynamia-tools/ui-core';
 import { cellValue } from './cellValue.js';
 import { isCellComponent } from './fields/fieldComponents.js';
 import { useCrudOptions } from '../composables/useCrudOptions.js';

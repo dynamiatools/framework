@@ -1,4 +1,4 @@
-import { entityDisplayLabel, resolveConverter } from '@dynamia-tools/ui-core';
+import { entityDisplayLabel, getPath, resolveConverter } from '@dynamia-tools/ui-core';
 import type { ResolvedField } from '@dynamia-tools/ui-core';
 
 /**
@@ -7,7 +7,7 @@ import type { ResolvedField } from '@dynamia-tools/ui-core';
  */
 export function cellValue(row: unknown, field: ResolvedField): unknown {
   if (!row || typeof row !== 'object') return '';
-  const value = (row as Record<string, unknown>)[field.name];
+  const value = getPath(row, field.name);
   if (value && typeof value === 'object') return entityDisplayLabel(value);
   const converter = resolveConverter(field.params?.['converter'] as string | undefined);
   return converter ? converter(value, field.params) : value;

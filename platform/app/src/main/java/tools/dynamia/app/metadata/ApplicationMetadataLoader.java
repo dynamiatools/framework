@@ -147,8 +147,13 @@ public class ApplicationMetadataLoader {
 
         // Local actions, by what each concrete class declares: HEADLESS ones are served by replay and replace a hand
         // written remote action with the same id; FRONTEND ones are published without endpoint; the rest are not published
+        // Filtered by class first: ZK actions cannot be instantiated in a REST request
         var locals = new ActionLoader<>(CrudAction.class)
-                .load(action -> ApplicableClass.isApplicable(entityClass, action.getApplicableClasses(), true));
+                .loadByClass(type -> ActionRuntimes.of(type, null) == ActionRuntime.HEADLESS
+                        || ActionRuntimes.of(type, null) == ActionRuntime.FRONTEND)
+                .stream()
+                .filter(action -> ApplicableClass.isApplicable(entityClass, action.getApplicableClasses(), true))
+                .toList();
         var headless = locals.stream()
                 .filter(action -> ActionRuntimes.of(action) == ActionRuntime.HEADLESS)
                 .<Action>map(HeadlessCrudRemoteAction::new).toList();

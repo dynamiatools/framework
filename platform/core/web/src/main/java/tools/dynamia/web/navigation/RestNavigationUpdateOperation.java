@@ -85,15 +85,14 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
         try {
             JsonNode node = StringPojoParser.createJsonMapper().readTree(jsonData);
             node.properties().forEach(entry -> {
+                if (JsonViewDescriptorDeserializer.applyEmbedded(descriptor, entity, entry.getKey(), entry.getValue())) {
+                    return;
+                }
                 Field field = descriptor.getField(entry.getKey());
                 if (field != null && !JsonViewDescriptorDeserializer.isTenantField(field.getName()) && !keepsSecret(field, entry.getValue())) {
                     var info = field.getPropertyInfo();
                     if (info == null) {
                         return; // a virtual field of the form, with no property to write
-                    }
-                    if (JsonViewDescriptorDeserializer.isEmbedded(info, entry.getValue())) {
-                        JsonViewDescriptorDeserializer.applyEmbedded(entity, info, entry.getValue());
-                        return;
                     }
                     if (info.isCollection()) {
                         JsonViewDescriptorDeserializer.applyCollectionPatch(entity, info, entry.getValue());
@@ -107,7 +106,6 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
         } catch (JacksonException e) {
             log("Error updating entity", e);
         }
-
         return RestNavigationContext.buildJsonResponse(descriptor, ctx.getCrudService().update(entity), "Updated Successfully");
     }
     /**
