@@ -378,6 +378,13 @@ public class SubcrudController<E> extends CrudController<E> implements SubcrudCo
      * @param newChild the child entity to relate
      * @param parent the parent entity to relate
      */
+    /** The parent was saved as another instance: the queued children point to it. */
+    void parentReplaced(Object stored) {
+        setParentEntity(stored);
+        toBeCreatedEntities.forEach(child -> relateChildParent(child, stored));
+        toBeUpdatedEntities.forEach(child -> relateChildParent(child, stored));
+    }
+
     private void createRelationship(E newChild, Object parent) {
         relateChildParent(newChild, parent);
         relateParentChild(newChild, parent);
@@ -483,8 +490,11 @@ public class SubcrudController<E> extends CrudController<E> implements SubcrudCo
     public void doCreates() {
         for (E entity : toBeCreatedEntities) {
             if (DomainUtils.findEntityId(entity) == null) {
-                crudService.create(entity);
-                rules().afterSave(entity);
+                var rules = rules();
+                rules.afterSave(rules.write(entity, () -> {
+                    crudService.create(entity);
+                    return entity;
+                }));
             }
         }
         toBeCreatedEntities.clear();
@@ -505,8 +515,11 @@ public class SubcrudController<E> extends CrudController<E> implements SubcrudCo
      */
     public void doUpdates() {
         for (E entity : toBeUpdatedEntities) {
-            crudService.update(entity);
-            rules().afterSave(entity);
+            var rules = rules();
+            rules.afterSave(rules.write(entity, () -> {
+                crudService.update(entity);
+                return entity;
+            }));
         }
         toBeUpdatedEntities.clear();
         for (SubcrudController subCrud : getSubcontrollers()) {

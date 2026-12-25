@@ -18,6 +18,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,6 +52,18 @@ class CrudControllerRulesTest {
         public <T> T save(T t, Serializable id) {
             writes.add("save");
             return t;
+        }
+
+        @Override
+        public void executeWithinTransaction(Callback callback) {
+            var before = List.copyOf(writes);
+            try {
+                callback.doSomething();
+            } catch (RuntimeException e) {
+                writes.clear();
+                writes.addAll(before);
+                throw e;
+            }
         }
 
         @Override
@@ -190,6 +203,79 @@ class CrudControllerRulesTest {
 
         assertEquals(List.of(), data.writes);
         assertTrue(controller.isSaveWithNewTransaction());
+    }
+
+    /** An application that saves through its own {@code save()}. */
+    private static class OwnSave extends CrudController<Note> {
+        int saves;
+
+        OwnSave(Data data) {
+            super(Note.class, data);
+        }
+
+        @Override
+        public void save() {
+            saves++;
+            super.save();
+        }
+    }
+
+    @Test
+    void theWriteHookWrapsTheOverriddenSaveOfTheController() {
+        var seen = new ArrayList<Note>();
+        var replacement = new Note(7, "own service");
+        var around = new RecordingRules() {
+            boolean replace;
+
+            @Override
+            public Note write(Note note, Supplier<Note> next) {
+                return replace ? replacement : next.get();
+            }
+
+            @Override
+            public void afterSave(Note note) {
+                seen.add(note);
+            }
+        };
+        container.addObject("around", around);
+        var controller = new OwnSave(data);
+        controller.setEntity(data.stored);
+
+        confirmingEverything(controller::doSave);
+        assertEquals(1, controller.saves);
+        assertEquals(List.of("save"), data.writes);
+
+        around.replace = true;
+        controller.setEntity(new Note());
+        controller.onSave(() -> {
+        });
+        confirmingEverything(controller::doSaveAndEdit);
+
+        assertEquals(1, controller.saves);
+        assertEquals(List.of("save"), data.writes);
+        assertSame(replacement, seen.getLast());
+    }
+
+    @Test
+    void anOverriddenSaveWorksWithoutRulesAndAFailureAfterTheWriteRollsItBack() {
+        var controller = new OwnSave(data);
+        controller.setEntity(data.stored);
+        confirmingEverything(controller::doSave);
+        assertEquals(1, controller.saves);
+        assertEquals(List.of("save"), data.writes);
+
+        container.addObject("failing", new RecordingRules() {
+            @Override
+            public Note write(Note note, Supplier<Note> next) {
+                next.get();
+                throw new ValidationError("after the write");
+            }
+        });
+        controller.setEntity(data.stored);
+
+        assertThrows(ValidationError.class, () -> confirmingEverything(controller::doSave));
+        assertEquals(2, controller.saves);
+        assertEquals(List.of("save"), data.writes);
     }
 
     @Test

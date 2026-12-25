@@ -19,6 +19,8 @@ package tools.dynamia.crud;
 import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.query.QueryParameters;
 
+import java.util.function.Supplier;
+
 /**
  * Business rules of the CRUD of an entity, with no user interface. Register implementations as beans: the ZK CRUD
  * controller, the REST navigation API and the headless actions all apply them. A rule of a class also applies to its
@@ -95,6 +97,17 @@ public interface CrudRules<E> {
      * @throws ValidationError to cancel the save
      */
     default void beforeSave(E entity) {
+    }
+
+    /**
+     * Wraps the write of a create or update, between {@link #beforeSave} and {@link #afterSave} and in their transaction.
+     * Rules chain by order, the first one outermost. A rule that does not call {@code next} saves through its own service.
+     *
+     * @param next the rest of the chain, ending in the usual write
+     * @return the stored entity, never null
+     */
+    default E write(E entity, Supplier<E> next) {
+        return next.get();
     }
 
     /**

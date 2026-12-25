@@ -3,6 +3,7 @@ package tools.dynamia.crud.headless;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.dynamia.commons.Callback;
 import tools.dynamia.domain.InMemoryCrudService;
 import tools.dynamia.domain.ValidationError;
 import tools.dynamia.integration.Containers;
@@ -11,6 +12,7 @@ import tools.dynamia.integration.SimpleObjectContainer;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -30,6 +32,18 @@ class HeadlessCrudRulesTest {
         public <T> T save(T t, Serializable id) {
             writes.add("save");
             return t;
+        }
+
+        @Override
+        public void executeWithinTransaction(Callback callback) {
+            var before = List.copyOf(writes);
+            try {
+                callback.doSomething();
+            } catch (RuntimeException e) {
+                writes.clear();
+                writes.addAll(before);
+                throw e;
+            }
         }
 
         @Override
@@ -88,6 +102,66 @@ class HeadlessCrudRulesTest {
         rules.refused.add("beforeSave");
         var controller = controller();
         controller.setEntity(new Note());
+
+        assertThrows(ValidationError.class, controller::doSave);
+        assertEquals(List.of(), data.writes);
+    }
+
+    private void install(Object... beans) {
+        Containers.get().removeAllContainers();
+        var container = new SimpleObjectContainer();
+        for (int i = 0; i < beans.length; i++) {
+            container.addObject("rules" + i, beans[i]);
+        }
+        Containers.get().installObjectContainer(container);
+    }
+
+    @Test
+    void writeRulesChainAndTheOutermostCanReplaceTheWrite() {
+        var order = new ArrayList<String>();
+        var replacement = new Note(7, "own service");
+        var outer = new RecordingRules("a.", 1) {
+            boolean replace;
+
+            @Override
+            public Note write(Note note, Supplier<Note> next) {
+                order.add("a");
+                return replace ? replacement : next.get();
+            }
+        };
+        var inner = new RecordingRules("b.", 2) {
+            @Override
+            public Note write(Note note, Supplier<Note> next) {
+                order.add("b");
+                return next.get();
+            }
+        };
+        install(inner, outer);
+        var controller = controller();
+        controller.setEntity(mine);
+
+        controller.save();
+        assertEquals(List.of("a", "b"), order);
+        assertEquals(List.of("save"), data.writes);
+        assertSame(mine, controller.getSavedEntity());
+
+        outer.replace = true;
+        controller.save();
+        assertEquals(List.of("save"), data.writes);
+        assertSame(replacement, controller.getSavedEntity());
+    }
+
+    @Test
+    void anExceptionAfterTheWriteRollsItBack() {
+        install(new RecordingRules() {
+            @Override
+            public Note write(Note note, Supplier<Note> next) {
+                next.get();
+                throw new ValidationError("after the write");
+            }
+        });
+        var controller = controller();
+        controller.setEntity(mine);
 
         assertThrows(ValidationError.class, controller::doSave);
         assertEquals(List.of(), data.writes);

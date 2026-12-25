@@ -1095,7 +1095,7 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
             }
             beforeSave();
             rules.beforeSave(getEntity());
-            save();
+            write(rules);
             if (withChildren) {
                 doChangesInSubcontrollers();
             }
@@ -1120,6 +1120,25 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
             crudService.executeWithinTransaction(write);
         } finally {
             saveWithNewTransaction = newTransaction;
+        }
+    }
+
+    /**
+     * {@link #save()} wrapped by {@code CrudRules.write}; the entity a rule stored becomes the entity of the controller.
+     * A save that is only queued runs the hook later, when it is written.
+     */
+    private void write(CrudRuleSet rules) {
+        if (rules.isEmpty() || isSaveDeferred()) {
+            save();
+            return;
+        }
+        E stored = rules.write(getEntity(), () -> {
+            save();
+            return getEntity();
+        });
+        if (stored != getEntity()) {
+            setEntity(stored);
+            subcontrollers.forEach(subcontroller -> subcontroller.parentReplaced(stored));
         }
     }
 

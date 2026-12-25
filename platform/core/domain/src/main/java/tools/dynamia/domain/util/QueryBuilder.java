@@ -743,12 +743,6 @@ public class QueryBuilder implements Cloneable {
         };
     }
 
-    /**
-     * Builds a SELECT query string including all configured clauses.
-     * Processes fields, FROM clause, JOINs, WHERE conditions, GROUP BY, HAVING, and ORDER BY.
-     *
-     * @return the complete SELECT query string
-     */
     private static final Pattern NAMED_PARAMETER = Pattern.compile("(?<![:\\w]):(\\w+)");
 
     /** The where clause, with the {@link QueryParameters#getRestriction() restriction} of the parameters around it. */
@@ -768,6 +762,12 @@ public class QueryBuilder implements Cloneable {
         return getWhereWord() + SPACE + where;
     }
 
+    /**
+     * Builds a SELECT query string including all configured clauses.
+     * Processes fields, FROM clause, JOINs, WHERE conditions, GROUP BY, HAVING, and ORDER BY.
+     *
+     * @return the complete SELECT query string
+     */
     private String buildSelect() {
         configureParameters();
 

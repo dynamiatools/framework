@@ -650,8 +650,11 @@ public class InvoiceRules implements CrudRules<Invoice> {
 | `checkEdit` | before editing, on the stored record |
 | `checkDelete` | before deleting, on the stored record |
 | `beforeSave` / `afterSave` | around the write, in one transaction |
+| `write` | the create or update itself, same transaction; do not call `next` to save through your own service and return the stored entity |
 
-`getOrder()` sorts several rules; `appliesTo(CrudPage)` narrows them to a page, and is not asked when there is no page.
+For example `public Invoice write(Invoice invoice, Supplier<Invoice> next) { return invoices.register(invoice); }`.
+
+`getOrder()` sorts several rules (the first `write` is the outermost); `appliesTo(CrudPage)` narrows them to a page, and is not asked when there is no page.
 
 Not covered: code that writes through `CrudService` directly, `/apps/api/crud-service`, entity references and pickers, and
 ZK controllers that override `query()` without using `getParams()`. A custom `CrudService` must honour

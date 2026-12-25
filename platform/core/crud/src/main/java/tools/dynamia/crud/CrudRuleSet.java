@@ -143,9 +143,37 @@ public final class CrudRuleSet {
     }
 
     /**
-     * Saves with {@code writer}: {@link #beforeSave}, the write and {@link #afterSave} in one transaction.
+     * The write alone: {@code writer} wrapped by {@link CrudRules#write}, in the transaction of the caller.
      *
-     * @return what the writer returned
+     * @return the stored entity
+     * @throws IllegalStateException when a rule returns null
+     */
+    public <T> T write(Object entity, Supplier<T> writer) {
+        if (rules.isEmpty()) {
+            return writer.get();
+        }
+        Supplier<Object> chain = () -> {
+            Object stored = writer.get();
+            return stored != null ? stored : entity;
+        };
+        for (int i = rules.size() - 1; i >= 0; i--) {
+            var rule = rules.get(i);
+            var next = chain;
+            chain = () -> {
+                Object stored = rule.write(entity, next);
+                if (stored == null) {
+                    throw new IllegalStateException(rule.getClass().getName() + ".write returned null: it must return the stored entity");
+                }
+                return stored;
+            };
+        }
+        return (T) chain.get();
+    }
+
+    /**
+     * Saves: {@link #beforeSave}, {@link #write} and {@link #afterSave} in one transaction.
+     *
+     * @return the stored entity
      */
     public <T> T save(Object entity, CrudService crudService, Supplier<T> writer) {
         if (rules.isEmpty()) {
@@ -154,7 +182,7 @@ public final class CrudRuleSet {
         var saved = new AtomicReference<T>();
         crudService.executeWithinTransaction(() -> {
             beforeSave(entity);
-            saved.set(writer.get());
+            saved.set(write(entity, writer));
             afterSave(saved.get());
         });
         return saved.get();

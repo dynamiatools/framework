@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import tools.dynamia.commons.Callback;
 import tools.dynamia.crud.CrudPage;
 import tools.dynamia.domain.InMemoryCrudService;
 import tools.dynamia.domain.ValidationError;
@@ -19,6 +20,7 @@ import java.io.Serializable;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -56,6 +58,19 @@ class RestNavigationCrudRulesTest {
         public <T> T update(T t) {
             writes.add("update");
             return t;
+        }
+
+        /** Undoes the writes of a failed callback, as a transaction would. */
+        @Override
+        public void executeWithinTransaction(Callback callback) {
+            var before = List.copyOf(writes);
+            try {
+                callback.doSomething();
+            } catch (RuntimeException e) {
+                writes.clear();
+                writes.addAll(before);
+                throw e;
+            }
         }
 
         @Override
@@ -178,6 +193,66 @@ class RestNavigationCrudRulesTest {
 
         assertEquals(List.of("onQuery", "checkDelete:1"), rules.calls);
         assertEquals(List.of("delete"), data.writes);
+    }
+
+    private static RecordingRules writing(String name, int order, List<String> trace, boolean replace) {
+        return new RecordingRules(name, order) {
+            @Override
+            public Note write(Note note, Supplier<Note> next) {
+                trace.add(name + "in");
+                var stored = replace ? new Note(7, "own service") : next.get();
+                trace.add(name + "out");
+                return stored;
+            }
+        };
+    }
+
+    @Test
+    void aRuleCanReplaceTheWrite() {
+        container.addObject("own", writing("own.", 0, new ArrayList<>(), true));
+
+        var created = new RestNavigationCreateOperation(context).create("notes", "{}", null).getBody();
+        var updated = new RestNavigationUpdateOperation(context).update("notes", 1L, "{}", null).getBody();
+
+        assertEquals(List.of(), data.writes);
+        assertTrue(created.contains("own service") && updated.contains("own service"), created + updated);
+    }
+
+    @Test
+    void writeRulesChainByOrder() {
+        var trace = new ArrayList<String>();
+        container.addObject("inner", writing("b.", 2, trace, false));
+        container.addObject("outer", writing("a.", 1, trace, false));
+
+        new RestNavigationCreateOperation(context).create("notes", "{}", null);
+
+        assertEquals(List.of("a.in", "b.in", "b.out", "a.out"), trace);
+        assertEquals(List.of("create"), data.writes);
+    }
+
+    @Test
+    void aFailureInTheChainRollsTheWriteBackAndNullIsRefused() {
+        var failing = new RecordingRules() {
+            boolean returnNull;
+
+            @Override
+            public Note write(Note note, Supplier<Note> next) {
+                next.get();
+                if (returnNull) {
+                    return null;
+                }
+                throw new ValidationError("after the write");
+            }
+        };
+        container.addObject("failing", failing);
+
+        assertThrows(ValidationError.class, () -> new RestNavigationCreateOperation(context).create("notes", "{}", null));
+        failing.returnNull = true;
+        var error = assertThrows(IllegalStateException.class,
+                () -> new RestNavigationUpdateOperation(context).update("notes", 1L, "{}", null));
+
+        assertTrue(error.getMessage().contains("write returned null"), error.getMessage());
+        assertEquals(List.of(), data.writes);
     }
 
     @Test
