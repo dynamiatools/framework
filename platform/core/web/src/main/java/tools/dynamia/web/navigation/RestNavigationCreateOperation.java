@@ -68,6 +68,7 @@ public class RestNavigationCreateOperation {
         JsonView jsonView = new JsonView(descriptor);
         jsonView.parse(jsonData);
         Object value = jsonView.getValue();
+        RestNavigationUpdateOperation.verifyIdReferences(descriptor, value, reference -> ctx.verifyReference(page, reference));
         descriptor.getFields().forEach(field -> {
             var info = field.getPropertyInfo();
             if (info != null && (info.isCollection() || DomainUtils.isEntity(info.getType()))) {

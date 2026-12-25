@@ -16,6 +16,14 @@
  */
 package tools.dynamia.web.navigation;
 
+import java.util.Objects;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.BeanWrapperImpl;
+import tools.dynamia.domain.Reference;
+import tools.dynamia.domain.ValidationError;
+import tools.dynamia.domain.util.DomainUtils;
+import tools.dynamia.commons.reflect.PropertyInfo;
+import java.util.stream.Stream;
 import java.util.function.Consumer;
 import tools.dynamia.viewers.JsonViewDescriptorSerializer;
 import jakarta.servlet.http.HttpServletRequest;
@@ -103,7 +111,8 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
                 return;
             }
             Field field = descriptor.getField(entry.getKey());
-            if (field != null && !JsonViewDescriptorDeserializer.isTenantField(field.getName()) && !keepsSecret(field, entry.getValue())) {
+            if (field != null && !JsonViewDescriptorDeserializer.isTenantField(field.getName()) && !isReadOnly(field)
+                    && !keepsSecret(field, entry.getValue())) {
                 var info = field.getPropertyInfo();
                 if (info == null) {
                     return; // a virtual field of the form, with no property to write
@@ -116,9 +125,86 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
                 var format = field.getParams().get("format");
                 Object fieldValue = JsonViewDescriptorDeserializer.getNodeValue(info, entry.getValue(), format != null ? format.toString() : null);
                 verifyReference.accept(fieldValue);
-                ObjectOperations.invokeSetMethod(entity, info, fieldValue);
+                verifyReference.accept(referencedEntity(entity, info, fieldValue));
+                write(entity, info, fieldValue);
             }
         });
+    }
+
+    private static boolean isReadOnly(Field field) {
+        var params = field.getParams();
+        return Stream.of("readonly", "readOnly", "disabled").anyMatch(name -> "true".equals(String.valueOf(params.get(name))));
+    }
+
+    /**
+     * The entity a plain id property annotated with {@link Reference} points to, so it can be verified like any other reference.
+     * Returns null when there is nothing new to verify; an id that resolves to no entity fails.
+     */
+    private static Object referencedEntity(Object entity, PropertyInfo info, Object value) {
+        var alias = referenceAlias(entity.getClass(), info.getName());
+        if (alias == null || !(value instanceof Number id) || value.equals(ObjectOperations.invokeGetMethod(entity, info))) {
+            return null;
+        }
+        var repository = DomainUtils.getEntityReferenceRepositoryByAlias(alias);
+        if (repository == null) {
+            return null;
+        }
+        try {
+            Class<?> type = Class.forName(repository.getEntityClassName(), false, entity.getClass().getClassLoader());
+            if (!DomainUtils.isEntity(type)) {
+                return null;
+            }
+            Object found = DomainUtils.lookupCrudService().find(type, id.longValue());
+            if (found == null) {
+                throw new ValidationError("Invalid reference");
+            }
+            return found;
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Verifies the plain id references of an entity built from scratch. */
+    static void verifyIdReferences(ViewDescriptor descriptor, Object entity, Consumer<Object> verifyReference) {
+        var blank = ObjectOperations.newInstance(entity.getClass());
+        descriptor.getFields().forEach(field -> {
+            var info = field.getPropertyInfo();
+            if (info != null && !info.isCollection() && referenceAlias(entity.getClass(), info.getName()) != null) {
+                Object value = ObjectOperations.invokeGetMethod(entity, info);
+                if (!Objects.equals(value, ObjectOperations.invokeGetMethod(blank, info))) {
+                    verifyReference.accept(referencedEntity(blank, info, value));
+                }
+            }
+        });
+    }
+
+    static String referenceAlias(Class<?> type, String property) {
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            try {
+                var reference = current.getDeclaredField(property).getAnnotation(Reference.class);
+                return reference != null ? reference.value() : null;
+            } catch (NoSuchFieldException e) {
+                // declared in a superclass
+            }
+        }
+        return null;
+    }
+
+    /** Writes through the setter, as the screens do, so its side effects apply; a value it rejects is an error. */
+    private static void write(Object entity, PropertyInfo info, Object value) {
+        if (value == null && info.getType().isPrimitive()) {
+            throw new ValidationError(info.getName() + " is required");
+        }
+        var wrapper = new BeanWrapperImpl(entity);
+        if (!wrapper.isWritableProperty(info.getName())) {
+            return;
+        }
+        try {
+            wrapper.setPropertyValue(info.getName(), value);
+        } catch (BeansException e) {
+            var cause = e.getMostSpecificCause();
+            throw new ValidationError(cause instanceof ValidationError ? cause.getMessage() : "Invalid value for " + info.getName());
+        }
     }
 
     /**
