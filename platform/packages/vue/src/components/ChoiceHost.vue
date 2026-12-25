@@ -5,7 +5,7 @@
   <Dialog
       v-if="current"
       :title="current.title ?? ''"
-      :aria-label="current.title || current.message || current.searchLabel"
+      :aria-label="current.title || current.message || searchLabel"
       :closable="false"
       panel-class="dynamia-choice"
   >
@@ -16,17 +16,17 @@
           v-model="query"
           class="dynamia-choice-search"
           type="search"
-          :aria-label="current.searchLabel"
-          :placeholder="current.searchLabel"
+          :aria-label="searchLabel"
+          :placeholder="searchLabel"
       />
       <p v-if="error" class="dynamia-choice-error" role="alert">{{ error }}</p>
       <p v-else-if="current.search && !loading && !options.length" class="dynamia-choice-empty" role="status">
-        {{ current.emptyLabel }}
+        {{ current.emptyLabel ?? labels.noResults }}
       </p>
       <div
           class="dynamia-choice-options"
           :role="current.multiple ? 'group' : 'radiogroup'"
-          :aria-label="current.title || current.message || current.searchLabel"
+          :aria-label="current.title || current.message || searchLabel"
           :aria-busy="loading"
       >
         <label v-for="option in options" :key="option.key" class="dynamia-choice-option">
@@ -51,10 +51,10 @@
     <template #footer>
       <span @keydown.esc.stop="cancel">
         <button ref="cancelRef" type="button" class="dynamia-choice-cancel" @click="cancel">
-          {{ current.cancelLabel }}
+          {{ current.cancelLabel ?? labels.cancel }}
         </button>
         <button type="button" class="dynamia-choice-confirm" :disabled="!selected.length" @click="confirm">
-          {{ current.confirmLabel }}
+          {{ current.confirmLabel ?? labels.ok }}
         </button>
       </span>
     </template>
@@ -62,7 +62,8 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useCrudOptions } from '../composables/useCrudOptions.js';
 import type { FlowChoiceOption } from '@dynamia-tools/ui-core';
 import { useChoice } from '../composables/useChoice.js';
 import Dialog from './Dialog.vue';
@@ -71,6 +72,8 @@ import Dialog from './Dialog.vue';
 const SEARCH_DELAY = 250;
 
 const { current, answer } = useChoice();
+const { labels } = useCrudOptions();
+const searchLabel = computed(() => current.value?.searchLabel ?? labels.search);
 const query = ref('');
 const options = shallowRef<FlowChoiceOption[]>([]);
 const selected = ref<string[]>([]);

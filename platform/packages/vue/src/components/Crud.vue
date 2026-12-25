@@ -263,8 +263,13 @@ async function saveAnd(next: 'edit' | 'new') {
     return;
   }
   emit('save', values);
-  if (next === 'new') props.view.startCreate();
-  else props.view.startEdit((props.view.lastSaved as { data?: unknown } | null)?.data ?? props.view.lastSaved ?? values);
+  if (next === 'new') {
+    props.view.startCreate();
+    return;
+  }
+  const saved = (props.view.lastSaved as { data?: unknown } | null)?.data ?? props.view.lastSaved ?? values;
+  // a save that did not say what it stored: editing values with no id would create the record again
+  if ((saved as { id?: unknown }).id != null) props.view.startEdit(saved);
 }
 
 function isRowAction(action: ActionMetadata): boolean {

@@ -5,6 +5,7 @@
   <Dialog
       v-if="current"
       :title="current.title ?? ''"
+      :close-label="labels.close"
       panel-class="dynamia-form-dialog"
       :panel-style="panelStyle"
       @close="respond(null)"
@@ -16,7 +17,7 @@
         </Form>
       </fieldset>
       <div class="dynamia-form-actions">
-        <button type="button" @click="respond({})">Close</button>
+        <button type="button" @click="respond({})">{{ labels.close }}</button>
       </div>
     </template>
     <template v-else>
@@ -29,11 +30,13 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useCrudOptions } from '../composables/useCrudOptions.js';
 import { useFormDialog } from '../composables/useFormDialog.js';
 import Dialog from './Dialog.vue';
 import Form from './Form.vue';
 
 const { current, answer } = useFormDialog();
+const { labels } = useCrudOptions();
 
 const panelStyle = computed(() => {
   const request = current.value;

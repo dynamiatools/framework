@@ -18,9 +18,13 @@ package tools.dynamia.web.navigation;
 
 import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.StringPojoParser;
+import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.domain.ValidationError;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.util.concurrent.atomic.AtomicReference;
 import tools.dynamia.domain.util.DomainUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -77,7 +81,9 @@ public class RestNavigationCreateOperation {
         } catch (JacksonException e) {
             throw new ValidationError("Invalid JSON");
         }
-        jsonView.parse(jsonData);
+        var children = json instanceof ObjectNode object ? ChildRecords.take(entityClass, descriptor, object) : null;
+        boolean withChildren = children != null && !children.isEmpty();
+        jsonView.parse(withChildren ? json.toString() : jsonData);
         Object value = jsonView.getValue();
         RestNavigationUpdateOperation.verifyIdReferences(descriptor, value, reference -> ctx.verifyReference(page, reference));
         descriptor.getFields().forEach(field -> {
@@ -88,7 +94,19 @@ public class RestNavigationCreateOperation {
         });
         var rules = CrudRuleSet.of(entityClass, page);
         rules.applyNew(value, name -> json.has(name) || json.propertyNames().stream().anyMatch(key -> key.startsWith(name + ".")));
-        Object newEntity = rules.save(value, ctx.getCrudService(), () -> ctx.getCrudService().create(value));
+        var crudService = ctx.getCrudService();
+        Object newEntity;
+        if (!withChildren) {
+            newEntity = rules.save(value, crudService, () -> crudService.create(value));
+        } else {
+            var access = new RestChildAccess(reference -> ctx.verifyReference(page, reference));
+            var stored = new AtomicReference<Object>();
+            crudService.executeWithinTransaction(() ->
+                    stored.set(children.save(value, rules, crudService, () -> crudService.create(value), access)));
+            // the written instance left its transaction: the response reads the children again
+            var id = DomainUtils.findEntityId(stored.get());
+            newEntity = id != null ? crudService.find(entityClass, id) : stored.get();
+        }
 
         return RestNavigationContext.buildJsonResponse(descriptor, newEntity, "Created Successfully");
     }

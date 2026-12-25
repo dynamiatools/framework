@@ -7,19 +7,25 @@ import tools.dynamia.actions.ActionRuntimes;
 import tools.dynamia.actions.HeadlessCapable;
 import tools.dynamia.actions.RunsOn;
 import tools.dynamia.actions.replay.ReplayExecutor;
+import tools.dynamia.actions.replay.ReplaySession;
 import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.StringPojoParser;
 import tools.dynamia.crud.AbstractCrudRemoteAction;
 import tools.dynamia.crud.CrudAction;
+import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.CrudActionEvent;
 import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.crud.actions.DeleteAction;
 import tools.dynamia.crud.CrudState;
 import tools.dynamia.crud.actions.remote.SaveSupport;
+import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.services.CrudService;
 import tools.dynamia.domain.util.DomainUtils;
 import tools.dynamia.viewers.JsonView;
+import tools.dynamia.viewers.ViewDescriptor;
+import tools.jackson.databind.node.ObjectNode;
 
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -103,6 +109,7 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
 
         Map<String, Object> params = request.getParams() != null ? new HashMap<>(request.getParams()) : new HashMap<>();
         delegate.actionPerformed(new CrudActionEvent(entity, null, params, view, controller));
+        verifyChildrenWritten(controller);
 
         Map<String, Object> result = new HashMap<>();
         result.put("saved", controller.isSaved());
@@ -112,6 +119,29 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
             result.put("entity", toJson(controller.getSavedEntity(), entityClass));
         }
         return result;
+    }
+
+    /**
+     * Child records the action did not write are an error, never dropped in silence: throwing here also rolls the pass back.
+     * Not when the flow is waiting for an answer or was cancelled by one, when the pass failed anyway, when the record was
+     * deleted, or for actions that only read.
+     */
+    private void verifyChildrenWritten(HeadlessCrudController<?> controller) {
+        if (!controller.hasUnsavedChildren() || controller.isDeleted() || isReadOnlyAction()) {
+            return;
+        }
+        var session = ReplaySession.current();
+        if (session != null && (session.isPending() || session.failed() || session.cancelled())) {
+            return;
+        }
+        String reason = session == null || session.notifications().isEmpty() ? ""
+                : ": " + session.notifications().getLast().message();
+        throw new ValidationError("The child records were not saved, so nothing was" + reason);
+    }
+
+    private boolean isReadOnlyAction() {
+        var states = getApplicableStates();
+        return states != null && states.length > 0 && Arrays.stream(states).allMatch(state -> state == CrudState.READ);
     }
 
     /**
@@ -165,6 +195,26 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
         return CrudState.CREATE;
     }
 
+    /** Hands the child records of the request to the controller and returns the rest of the values. */
+    private Map<String, Object> takeChildren(Class<?> entityClass, ViewDescriptor descriptor, Map<String, Object> data,
+                                             HeadlessCrudController<?> controller) {
+        if (data.values().stream().noneMatch(Map.class::isInstance)) {
+            return data;
+        }
+        var json = (ObjectNode) StringPojoParser.createJsonMapper().readTree(StringPojoParser.convertMapToJson(data));
+        var children = ChildRecords.take(entityClass, descriptor, json);
+        if (children.isEmpty()) {
+            return data;
+        }
+        if (records.childAccess() == null) {
+            throw new ValidationError("Child records cannot be saved through this endpoint");
+        }
+        controller.setChildren(children, records.childAccess());
+        var values = new HashMap<>(data);
+        values.keySet().removeAll(children.fields());
+        return values;
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Object entityOf(ActionExecutionRequest request, Class entityClass, HeadlessCrudController<?> controller) {
         CrudService crudService = controller.getCrudService();
@@ -192,7 +242,8 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
                     controller.checkEdit(entity);
                 }
             }
-            records.patch(entity, SaveSupport.jsonFormDescriptor(entityClass), map);
+            var descriptor = SaveSupport.jsonFormDescriptor(entityClass);
+            records.patch(entity, descriptor, takeChildren(entityClass, descriptor, map, controller));
             return entity;
         }
         throw new IllegalArgumentException("The action needs \"dataId\" or an object in \"data\"");

@@ -1,6 +1,7 @@
 <!-- Form.vue: Thin wrapper for rendering a FormView using the layout engine -->
 <template>
-  <form class="dynamia-form" @submit.prevent="handleSubmit">
+  <!-- novalidate: the view validates, and shows each message at its field instead of the browser bubble -->
+  <form ref="root" class="dynamia-form" novalidate @submit.prevent="handleSubmit">
     <div v-if="view.isLoading.value" class="dynamia-form-loading">
       <slot name="loading"><span>Loading...</span></slot>
     </div>
@@ -68,8 +69,11 @@ import type {VueFormView} from '../views/VueFormView.js';
 import Field from './Field.vue';
 import {resolveViewFieldType} from "@dynamia-tools/sdk";
 import { useCrudOptions } from '../composables/useCrudOptions.js';
+import { nextTick, provide, ref, watch } from 'vue';
+import { FORM_VIEW_KEY } from './fields/formContext.js';
 
 const { labels } = useCrudOptions();
+provide(FORM_VIEW_KEY, () => props.view);
 
 const props = defineProps<{
   /** The VueFormView instance to render */
@@ -84,6 +88,17 @@ const emit = defineEmits<{
   submit: [values: Record<string, unknown>];
   cancel: [];
 }>();
+
+const root = ref<HTMLFormElement>();
+
+// whoever validated (this form, the CRUD buttons, the server), the focus goes to the first field with an error
+watch(() => props.view.errors.value, async errors => {
+  if (Object.keys(errors).length === 0) return;
+  await nextTick();
+  const invalid = [...root.value?.querySelectorAll<HTMLElement>('.dynamia-form-cell') ?? []]
+    .find(cell => errors[cell.dataset['field'] ?? '']);
+  invalid?.querySelector<HTMLElement>('input, select, textarea, button, [tabindex]')?.focus();
+});
 
 async function handleSubmit() {
   if (props.view.validate()) {

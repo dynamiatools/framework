@@ -39,8 +39,9 @@ export async function dispatchCrudSave(
   const saveAction = ctx.entityMetadata?.actions?.find(isSaveCrudAction);
   if (saveAction) {
     const request: ActionExecutionRequest = { data, ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}) };
-    await runActionFlow(ctx.client, saveAction, request, ctx.handlers, ctx.entityClass, ctx.page);
-    return;
+    const response = await runActionFlow(ctx.client, saveAction, request, ctx.handlers, ctx.entityClass, ctx.page);
+    // the stored record, as the REST path returns it
+    return (response.data as { entity?: unknown } | null | undefined)?.entity;
   }
 
   if (mode === 'create') return ctx.api.create(data);

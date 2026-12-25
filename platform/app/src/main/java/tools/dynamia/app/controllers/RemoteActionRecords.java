@@ -5,6 +5,7 @@ import tools.dynamia.actions.ActionFlows;
 import tools.dynamia.actions.RemoteAction;
 import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.StringPojoParser;
+import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.actions.DeleteAction;
 import tools.dynamia.crud.actions.SaveAction;
 import tools.dynamia.crud.headless.HeadlessCrudRemoteAction;
@@ -81,8 +82,14 @@ final class RemoteActionRecords {
     /**
      * Records loaded by `find` and written like a REST `PATCH`, with every reference passed to `verifyReference`.
      */
-    static HeadlessRecords records(BiFunction<Class<?>, Object, Object> find, Consumer<Object> verifyReference) {
+    static HeadlessRecords records(BiFunction<Class<?>, Object, Object> find, Consumer<Object> verifyReference,
+                                   ChildRecords.Access childAccess) {
         return new HeadlessRecords() {
+            @Override
+            public ChildRecords.Access childAccess() {
+                return childAccess;
+            }
+
             @Override
             public Object find(Class<?> entityClass, Object id, CrudService crudService) {
                 return find.apply(entityClass, id);

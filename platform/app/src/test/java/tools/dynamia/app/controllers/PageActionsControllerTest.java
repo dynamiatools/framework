@@ -190,6 +190,7 @@ class PageActionsControllerTest {
         module.addPage(pageA);
         module.addPage(pageB);
         modules.installModule(module);
+        container.addObject("modules", modules);
 
         var loader = new ApplicationMetadataLoader(null, null);
         mvc = MockMvcBuilders.standaloneSetup(new PageActionsController(loader, modules),
@@ -207,6 +208,35 @@ class PageActionsControllerTest {
     private static final String ASK = ActionRuntimes.headlessId(AskAction.class);
 
     private record Result(int status, JsonNode body) {
+    }
+
+    @Test
+    void metadataByPathAsksItsRestrictionsWithThePageOnlyWhenTheUserMayOpenIt() {
+        var modules = Containers.get().findObject(ModuleContainer.class);
+        var factory = mock(ViewDescriptorFactory.class);
+        when(factory.getDescriptor(eq(PageBook.class), anyString()))
+                .thenReturn(new DefaultViewDescriptor(PageBook.class, "form"));
+        var controller = new ApplicationMetadataController(new ApplicationMetadataLoader(null, factory), factory);
+
+        restrictionSaw.clear();
+        var metadata = controller.getEntityMetadataByPath(modules.findPage(PAGE_A).getVirtualPath());
+
+        assertEquals("PageBook", metadata.getId());
+        assertFalse(restrictionSaw.isEmpty());
+        assertTrue(restrictionSaw.stream().allMatch(seen -> ((List<?>) seen).get(2).equals(Optional.of(pageA))),
+                restrictionSaw.toString());
+
+        // the endpoint of the entity has no page, and must not borrow one
+        restrictionSaw.clear();
+        controller.getEntityMetadata("PageBook");
+        assertTrue(restrictionSaw.stream().allMatch(seen -> ((List<?>) seen).get(2).equals(Optional.empty())),
+                restrictionSaw.toString());
+
+        pageDenied = true;
+        restrictionSaw.clear();
+        controller.getEntityMetadataByPath(PAGE_A);
+        assertTrue(restrictionSaw.stream().allMatch(seen -> ((List<?>) seen).get(2).equals(Optional.empty())),
+                restrictionSaw.toString());
     }
 
     private Result execute(String action, String page, String body) throws Exception {

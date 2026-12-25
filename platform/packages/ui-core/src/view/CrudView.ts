@@ -217,7 +217,7 @@ export class CrudView extends View {
    */
   async save(): Promise<void> {
     if (!this.formView.validate()) return;
-    const data = this.formView.getValue();
+    const data = this.formView.getSubmitValue();
     const mode = this.state.mode;
     if (this.saving) return;
     this.saving = true;

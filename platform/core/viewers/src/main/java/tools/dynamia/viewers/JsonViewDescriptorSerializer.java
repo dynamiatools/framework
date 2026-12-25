@@ -32,6 +32,7 @@ import tools.dynamia.domain.EntityReferenceRepository;
 import tools.dynamia.domain.Reference;
 import tools.dynamia.domain.query.QueryParameters;
 import tools.dynamia.domain.util.DomainUtils;
+import tools.dynamia.viewers.impl.DefaultViewDescriptor;
 import tools.dynamia.viewers.util.Viewers;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.SerializationContext;
@@ -43,6 +44,7 @@ import java.math.BigDecimal;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.temporal.TemporalAccessor;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -257,7 +259,10 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
 
         if (collection != null && !collection.isEmpty()) {
             gen.writeArrayPropertyStart(field.getName());
-            ViewDescriptor collectionDescriptor = getFieldViewDescriptor(fieldInfo.getGenericType());
+            // the records of a master-detail form are edited from this response: they carry their form fields too
+            ViewDescriptor collectionDescriptor = "crudview".equalsIgnoreCase(field.getComponent())
+                    ? getChildViewDescriptor(fieldInfo.getGenericType())
+                    : getFieldViewDescriptor(fieldInfo.getGenericType());
             JsonViewDescriptorSerializer collectionSerializer = new JsonViewDescriptorSerializer(collectionDescriptor);
             for (Object item : collection) {
                 collectionSerializer.serialize(item, gen, provider);
@@ -371,6 +376,29 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
 
     }
 
+    /**
+     * The fields of the list of the records of a master-detail collection plus those of their form, which is what a client
+     * edits and sends back. The property pointing back to the owner is left out: it is the record being written.
+     */
+    private ViewDescriptor getChildViewDescriptor(Class<?> type) {
+        ViewDescriptor form = Viewers.findViewDescriptor(type, "json-form");
+        if (form == null) {
+            form = Viewers.getViewDescriptor(type, "form");
+        }
+        var merged = new DefaultViewDescriptor(type, "json-form", false);
+        Class<?> ownerType = viewDescriptor.getBeanClass();
+        for (ViewDescriptor source : new ViewDescriptor[]{form, getFieldViewDescriptor(type)}) {
+            if (source != null) {
+                Viewers.getFields(source).stream()
+                        .filter(field -> merged.getField(field.getName()) == null)
+                        .filter(field -> field.getPropertyInfo() == null || !field.getPropertyInfo().getType().isAssignableFrom(ownerType)
+                                || field.getPropertyInfo().getType() == Object.class)
+                        .forEach(field -> merged.addField(field.clone()));
+            }
+        }
+        return merged;
+    }
+
     private ViewDescriptor getFieldViewDescriptor(Class<?> clazz) {
         return DESCRIPTOR_CACHE.computeIfAbsent(clazz, type -> {
             ViewDescriptor descriptor = Viewers.findViewDescriptor(type, "json");
@@ -409,8 +437,30 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
             gen.writeStringProperty(fieldName, constant.name());
         } else if (DomainUtils.isEntity(fieldValue)) {
             writeEntity(gen, fieldName, fieldValue);
+        } else if (fieldValue != null && isLazyProxy(fieldValue)) {
+            writeLazyEntity(gen, fieldName, fieldValue);
         } else if (fieldValue != null) {
             gen.writePOJOProperty(fieldName, fieldValue);
+        }
+    }
+
+    /** A lazy reference of JPA: a subclass of its entity, told apart by its interface to not depend on the provider. */
+    private static boolean isLazyProxy(Object value) {
+        return Arrays.stream(value.getClass().getInterfaces())
+                .anyMatch(type -> "org.hibernate.proxy.HibernateProxy".equals(type.getName()));
+    }
+
+    /**
+     * Writes a lazy reference like any other entity. The record is loaded by its id, which the proxy knows, because the
+     * proxy itself cannot be read once its session is over.
+     */
+    private void writeLazyEntity(JsonGenerator gen, String fieldName, Object proxy) {
+        Object entity = DomainUtils.lookupCrudService()
+                .find(proxy.getClass().getSuperclass(), DomainUtils.findEntityId(proxy));
+        if (entity != null) {
+            writeEntity(gen, fieldName, entity);
+        } else {
+            gen.writeNullProperty(fieldName);
         }
     }
 

@@ -1,5 +1,6 @@
 package tools.dynamia.crud.headless;
 
+import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.crud.actions.remote.SaveSupport;
 import tools.dynamia.navigation.RemoteActionContext;
@@ -28,6 +29,14 @@ public interface HeadlessRecords {
         Object record = crudService.find((Class) entityClass, (Serializable) id);
         var rules = CrudRuleSet.of(entityClass, RemoteActionContext.currentPage());
         return record != null && rules.isInScope((Serializable) id, crudService) ? record : null;
+    }
+
+    /**
+     * @return how the child records of a master-detail form are written, or null when they cannot be written through
+     * these records: a request that changes children is then refused
+     */
+    default ChildRecords.Access childAccess() {
+        return null;
     }
 
     /** Writes on `entity` the values of the request. */

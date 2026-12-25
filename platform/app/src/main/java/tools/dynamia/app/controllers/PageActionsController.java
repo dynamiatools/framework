@@ -27,6 +27,7 @@ import tools.dynamia.navigation.RemoteActionContext;
 import tools.dynamia.viewers.ViewDescriptor;
 import tools.dynamia.viewers.util.Viewers;
 import tools.dynamia.web.navigation.ErrorResult;
+import tools.dynamia.web.navigation.RestChildAccess;
 import tools.dynamia.web.navigation.RestNavigationAuthorizer;
 import tools.dynamia.web.navigation.RestNavigationContext;
 
@@ -165,7 +166,8 @@ public class PageActionsController {
 
     private static HeadlessRecords records(RestNavigationContext context, CrudPage page) {
         return RemoteActionRecords.records((entityClass, id) -> findInScope(context, page, id),
-                value -> context.verifyReference(page, value));
+                value -> context.verifyReference(page, value),
+                new RestChildAccess(value -> context.verifyReference(page, value)));
     }
 
     private static Object findInScope(RestNavigationContext context, CrudPage page, Object id) {

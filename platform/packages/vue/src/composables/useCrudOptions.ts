@@ -29,6 +29,12 @@ export interface CrudLabels {
   editTitle: string;
   saveAndEdit: string;
   saveAndNew: string;
+  /** Remove a record of a child list */
+  remove: string;
+  /** Dialogs: close what is only shown, accept a choice, and a search that finds nothing */
+  close: string;
+  ok: string;
+  noResults: string;
 }
 
 export interface CrudOptions {
@@ -66,6 +72,10 @@ const DEFAULT_LABELS: CrudLabels = {
   editTitle: 'Edit',
   saveAndEdit: 'Save and edit',
   saveAndNew: 'Save and new',
+  remove: 'Remove',
+  close: 'Close',
+  ok: 'OK',
+  noResults: 'No results',
 };
 
 const CRUD_OPTIONS: InjectionKey<CrudOptions> = Symbol('dynamia-crud-options');

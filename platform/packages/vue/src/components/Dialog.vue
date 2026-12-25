@@ -9,7 +9,7 @@
               v-if="closable"
               type="button"
               class="dynamia-dialog-close"
-              aria-label="Close"
+              :aria-label="closeLabel ?? 'Close'"
               @click="emit('close')"
           >
             &times;
@@ -32,6 +32,8 @@ const props = withDefaults(defineProps<{
   title?: string;
   /** Accessible name of the dialog. Defaults to the title. */
   ariaLabel?: string;
+  /** Accessible name of the close button. Defaults to `'Close'`. */
+  closeLabel?: string;
   /** Whether the close (×) button is shown and the backdrop click closes the dialog. Defaults to `true`. */
   closable?: boolean;
   /**

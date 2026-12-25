@@ -107,6 +107,9 @@ public final class ReplayInteractions implements MessageDisplayer {
             if (chosen != null) {
                 chosen.doSomething();
             }
+            if (!isYes(answer) && (onNoResponse == null || onNoResponse == Callback.DO_NOTHING)) {
+                session.cancel();
+            }
         });
     }
 
@@ -120,7 +123,9 @@ public final class ReplayInteractions implements MessageDisplayer {
         var step = ActionFlowStep.input(title, title, tools.dynamia.ui.InputValues.typeOf(valueClass));
         step.setData(tools.dynamia.ui.InputValues.toWire(defaultValue));
         interact(step, answer -> {
-            if (answer != null && onValue != null) {
+            if (answer == null) {
+                session.cancel();
+            } else if (onValue != null) {
                 T value;
                 try {
                     value = tools.dynamia.ui.InputValues.convert(answer, valueClass);

@@ -38,7 +38,8 @@
 </template>
 
 <script setup lang="ts">
-import { watch } from 'vue';
+import { provide, watch } from 'vue';
+import { DYNAMIA_CLIENT_KEY } from '../composables/useDynamiaClient.js';
 import type { NavigationNode, DynamiaClient, ActionMetadata } from '@dynamia-tools/sdk';
 import type { ActionExecutionErrorEvent, ActionExecutionEvent } from '@dynamia-tools/ui-core';
 import { useCrudPage } from '../composables/useCrudPage.js';
@@ -87,6 +88,9 @@ const emit = defineEmits<{
   /** Emitted when automatic action execution fails */
   'action-error': [event: ActionExecutionErrorEvent];
 }>();
+
+// the fields that call the server (pickers, child lists) use the client of the page
+provide(DYNAMIA_CLIENT_KEY, props.client);
 
 const { view, loading, error, reload } = useCrudPage({
   node: props.node,

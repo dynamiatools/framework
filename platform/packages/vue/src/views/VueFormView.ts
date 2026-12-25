@@ -2,7 +2,7 @@
 
 import { ref, computed } from 'vue';
 import type { Ref, ComputedRef } from 'vue';
-import { FormView, FieldResolver, LayoutEngine, getPath, setPath } from '@dynamia-tools/ui-core';
+import { FormView, getPath, setPath } from '@dynamia-tools/ui-core';
 import type { ResolvedField, ResolvedLayout } from '@dynamia-tools/ui-core';
 import type { ViewDescriptor, EntityMetadata } from '@dynamia-tools/sdk';
 
@@ -45,10 +45,11 @@ export class VueFormView extends FormView {
   override async initialize(): Promise<void> {
     this.isLoading.value = true;
     try {
-      this._resolvedFieldsRef.value = FieldResolver.resolveFields(this.descriptor, this.entityMetadata);
-      this._layoutRef.value = LayoutEngine.computeLayout(this.descriptor, this._resolvedFieldsRef.value);
+      // the base class keeps the fields that validate() checks
+      await super.initialize();
+      this._resolvedFieldsRef.value = this.getResolvedFields();
+      this._layoutRef.value = this.getLayout();
       this.isInitialized.value = true;
-      this.state.initialized = true;
     } finally {
       this.isLoading.value = false;
     }

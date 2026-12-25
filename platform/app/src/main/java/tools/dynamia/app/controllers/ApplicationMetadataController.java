@@ -22,7 +22,9 @@ import tools.dynamia.domain.EntityReference;
 import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.util.DomainUtils;
 import tools.dynamia.integration.Containers;
+import tools.dynamia.crud.CrudPage;
 import tools.dynamia.navigation.NavigationNode;
+import tools.dynamia.navigation.NavigationRestrictions;
 import tools.dynamia.navigation.NavigationTree;
 import tools.dynamia.navigation.Page;
 import tools.dynamia.navigation.RemoteActionContext;
@@ -246,8 +248,9 @@ public class ApplicationMetadataController {
      */
     private static RemoteAction checkRecords(RemoteAction action, ActionExecutionRequest request, Class<?> entityClass) {
         var context = new RestNavigationContext(null, null);
+        // no page: child collections stay read only here
         var records = RemoteActionRecords.records(ApplicationMetadataController::findReferable,
-                value -> context.verifyReference(null, value));
+                value -> context.verifyReference(null, value), null);
         var inspection = RemoteActionRecords.inspect(action, request);
         inspection.ids().forEach(id -> findReferable(entityClass, id));
         RemoteActionRecords.verifyReferences(entityClass, records, inspection.data());
@@ -429,13 +432,26 @@ public class ApplicationMetadataController {
     @GetMapping(value = "/entities/by-path", produces = "application/json")
     public EntityMetadata getEntityMetadataByPath(@RequestParam String path) {
         initMetadata();
-        var result = tryToFindEntityClass(node -> path.equals(node.getInternalPath()));
-        return allowedView(result != null ? result : unknowEntity);
+        var page = new AtomicReference<Page>();
+        var result = tryToFindEntityClass(node -> {
+            boolean matches = path.equals(node.getInternalPath());
+            if (matches && node.getElement() instanceof CrudPage crudPage) {
+                page.set(crudPage);
+            }
+            return matches;
+        });
+        // restrictions that decide by page see the one of the path, only for who may open it
+        Page allowed = page.get() != null && NavigationRestrictions.allowAccess(page.get()) ? page.get() : null;
+        return allowedView(result != null ? result : unknowEntity, allowed);
     }
 
     /** A copy of the cached metadata with the actions the current user may run. */
     private static EntityMetadata allowedView(EntityMetadata cached) {
-        return RemoteActionContext.call(null, () -> cached.withActions(cached.getActions().stream()
+        return allowedView(cached, null);
+    }
+
+    private static EntityMetadata allowedView(EntityMetadata cached, Page page) {
+        return RemoteActionContext.call(page, () -> cached.withActions(cached.getActions().stream()
                 .filter(a -> a.getSource() == null || isAllowed(a.getSource()))
                 .toList()));
     }

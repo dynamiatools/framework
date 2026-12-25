@@ -15,13 +15,13 @@ export interface ChoiceOptions {
   multiple?: boolean;
   /** Server side search of a big catalog: the host asks it as the user types, and one record is picked. */
   search?: (query: string) => Promise<FlowChoiceOption[]>;
-  /** Label of the confirm button. Defaults to `'OK'`. */
+  /** Label of the confirm button. The host shows `labels.ok` without it. */
   confirmLabel?: string;
-  /** Label of the cancel button. Defaults to `'Cancel'`. */
+  /** Label of the cancel button. The host shows `labels.cancel` without it. */
   cancelLabel?: string;
-  /** Label of the search box. Defaults to `'Search'`. */
+  /** Label of the search box. The host shows `labels.search` without it. */
   searchLabel?: string;
-  /** Text shown when a search finds nothing. Defaults to `'No results'`. */
+  /** Text shown when a search finds nothing. The host shows `labels.noResults` without it. */
   emptyLabel?: string;
 }
 
@@ -31,10 +31,6 @@ export interface ChoiceRequest extends ChoiceOptions {
   id: string;
   options: FlowChoiceOption[];
   multiple: boolean;
-  confirmLabel: string;
-  cancelLabel: string;
-  searchLabel: string;
-  emptyLabel: string;
 }
 
 /** Handler invoked whenever the current choice request changes. */
@@ -61,10 +57,6 @@ export class ChoiceManager {
         id: crypto.randomUUID(),
         options: options.options ?? [],
         multiple: options.multiple === true,
-        confirmLabel: options.confirmLabel ?? 'OK',
-        cancelLabel: options.cancelLabel ?? 'Cancel',
-        searchLabel: options.searchLabel ?? 'Search',
-        emptyLabel: options.emptyLabel ?? 'No results',
       };
       const wasEmpty = this._queue.length === 0;
       this._queue.push({ request, resolve });

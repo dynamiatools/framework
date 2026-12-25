@@ -2,7 +2,9 @@ package tools.dynamia.crud.headless;
 
 import tools.dynamia.commons.BeanSorter;
 import tools.dynamia.commons.Callback;
+import tools.dynamia.actions.replay.ReplayTransactions;
 import tools.dynamia.commons.ClassMessages;
+import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.CrudControllerAPI;
 import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.navigation.RemoteActionContext;
@@ -63,6 +65,20 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
         return rules;
     }
 
+    private ChildRecords children;
+    private ChildRecords.Access childAccess;
+
+    /** Child records to write with the next save. */
+    void setChildren(ChildRecords children, ChildRecords.Access access) {
+        this.children = children;
+        this.childAccess = access;
+    }
+
+    /** @return whether there are child records that no save has written */
+    boolean hasUnsavedChildren() {
+        return children != null;
+    }
+
     /** Runs {@code checkEdit} on a record that is about to be changed. */
     void checkEdit(Object stored) {
         rules.checkEdit(stored);
@@ -107,7 +123,19 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
         if (!rules.isEmpty() && id != null && entity != editChecked) {
             rules.checkEdit(stored(entity));
         }
-        savedEntity = rules.save(entity, crudService, () -> crudService.save(entity, id));
+        if (children == null) {
+            savedEntity = rules.save(entity, crudService, () -> crudService.save(entity, id));
+            return;
+        }
+        Runnable write = () -> savedEntity = children.save(entity, rules, crudService,
+                () -> crudService.save(entity, id), childAccess);
+        // a replay pass is already one transaction; executeWithinTransaction would open a second one
+        if (ReplayTransactions.current() == ReplayTransactions.NONE) {
+            crudService.executeWithinTransaction(write::run);
+        } else {
+            write.run();
+        }
+        children = null; // written: a second save of this pass must not create them again
     }
 
     @Override
@@ -124,6 +152,9 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
             } catch (ValidationError e) {
                 throw e; // the REST layer turns it into a 422
             } catch (Exception e) {
+                if (children != null) {
+                    throw e; // swallowing it would commit the parent and part of its children
+                }
                 UIMessages.showMessage(MESSAGES.get("saveErrorMessage", entityName()), MessageType.ERROR);
             }
         };
