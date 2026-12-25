@@ -17,12 +17,28 @@ export interface CrudLabels {
   pageSize: string;
   edit?: string | undefined;
   more?: string | undefined;
+  search: string;
+  /** Buttons of the delete confirmation */
+  yes: string;
+  no: string;
+  /** Titles of the form, followed by the entity name */
+  createTitle: string;
+  editTitle: string;
+  saveAndEdit: string;
+  saveAndNew: string;
 }
 
 export interface CrudOptions {
   labels?: Partial<CrudLabels>;
   /** Page sizes to choose from; the selector is shown only when this has values. */
   pageSizes?: number[];
+  /**
+   * The layout of a desktop CRUD: the row actions are toolbar buttons that work on the selected row (double click
+   * edits) and the toolbar has a search box. Without it each row has its own actions.
+   */
+  toolbarRowActions?: boolean;
+  /** Titles the form and adds "Save and edit" and "Save and new" to it */
+  formShortcuts?: boolean;
 }
 
 const DEFAULT_LABELS: CrudLabels = {
@@ -36,6 +52,13 @@ const DEFAULT_LABELS: CrudLabels = {
   previousPage: 'Previous page',
   nextPage: 'Next page',
   pageSize: 'Rows per page',
+  search: 'Search...',
+  yes: 'Yes',
+  no: 'No',
+  createTitle: 'New',
+  editTitle: 'Edit',
+  saveAndEdit: 'Save and edit',
+  saveAndNew: 'Save and new',
 };
 
 const CRUD_OPTIONS: InjectionKey<CrudOptions> = Symbol('dynamia-crud-options');
@@ -45,7 +68,12 @@ export function provideCrudOptions(options: CrudOptions): void {
   provide(CRUD_OPTIONS, options);
 }
 
-export function useCrudOptions(): { labels: CrudLabels; pageSizes: number[] } {
+export function useCrudOptions(): { labels: CrudLabels; pageSizes: number[]; toolbarRowActions: boolean; formShortcuts: boolean } {
   const options = inject(CRUD_OPTIONS, {});
-  return { labels: { ...DEFAULT_LABELS, ...options.labels }, pageSizes: options.pageSizes ?? [] };
+  return {
+    labels: { ...DEFAULT_LABELS, ...options.labels },
+    pageSizes: options.pageSizes ?? [],
+    toolbarRowActions: options.toolbarRowActions ?? false,
+    formShortcuts: options.formShortcuts ?? false,
+  };
 }

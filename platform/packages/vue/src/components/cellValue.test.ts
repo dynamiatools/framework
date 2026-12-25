@@ -21,7 +21,7 @@ describe('cellValue', () => {
 
   it('keeps the calendar day of a date-only value behind UTC', () => {
     process.env['TZ'] = 'America/Bogota';
-    expect(cellValue({ d: '2026-10-07' }, field('d', { converter: 'converters.Date' }))).toBe(new Date(2026, 9, 7).toLocaleDateString());
+    expect(cellValue({ d: '2026-10-07' }, field('d', { converter: 'converters.Date' }))).toBe(new Date(2026, 9, 7).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }));
   });
 
   it('shows the name of a referenced entity and ignores unknown converters', () => {

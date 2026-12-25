@@ -41,6 +41,11 @@ export const decimalConverter: Converter = (value, params) => {
   return num.toFixed(decimals);
 };
 
+/** The language the page declares (`<html lang>`), otherwise the browser's. */
+function pageLocale(): string | undefined {
+  return (globalThis as { document?: { documentElement?: { lang?: string } } }).document?.documentElement?.lang || undefined;
+}
+
 /** A date-only ISO string (`yyyy-MM-dd`), as the backend sends `LocalDate` values. */
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -67,7 +72,7 @@ export const dateConverter: Converter = (value) => {
   if (value === null || value === undefined) return '';
   try {
     const d = toDate(value);
-    return isNaN(d.getTime()) ? String(value) : d.toLocaleDateString();
+    return isNaN(d.getTime()) ? String(value) : d.toLocaleDateString(pageLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
   } catch { return String(value); }
 };
 
@@ -81,7 +86,7 @@ export const dateTimeConverter: Converter = (value) => {
   if (value === null || value === undefined) return '';
   try {
     const d = toDate(value);
-    return isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+    return isNaN(d.getTime()) ? String(value) : d.toLocaleString(pageLocale());
   } catch { return String(value); }
 };
 

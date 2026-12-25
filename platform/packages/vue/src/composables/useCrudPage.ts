@@ -1,5 +1,6 @@
 // useCrudPage: composable that auto-generates a full CRUD page from a NavigationNode of type "CrudPage"
 
+import { useCrudOptions } from './useCrudOptions.js';
 import { ref, shallowRef, onMounted } from 'vue';
 import type { Ref } from 'vue';
 import type { ActionMetadata, NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
@@ -67,6 +68,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
   const { prompt } = useInput();
   const { showForm: showFormDialog } = useFormDialog();
 
+  const { labels } = useCrudOptions();
   const loading: Ref<boolean> = ref(false);
   const error: Ref<string | null> = ref(null);
   // shallowRef is required here: using plain ref() would make Vue deeply proxy the
@@ -157,7 +159,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
       crudView.setSaver(async (mode, data) => {
         crudView.errorMessage.value = null;
         try {
-          await dispatchCrudSave(dispatchCtx, mode === 'create' ? 'create' : 'edit', data);
+          crudView.lastSaved = await dispatchCrudSave(dispatchCtx, mode === 'create' ? 'create' : 'edit', data);
         } catch (e) {
           showServerFieldError(crudView, e);
           throw e;
@@ -177,7 +179,9 @@ export function useCrudPage(options: UseCrudPageOptions) {
         const id = rec['id'] as string | number | undefined;
         const remove = async () => {
           if (options.useServerActions === false
-            && !(await confirmManager.confirm({ message: options.confirmDeleteMessage ?? 'Delete this record?' }))) return;
+            && !(await confirmManager.confirm({
+              message: options.confirmDeleteMessage ?? 'Delete this record?', confirmLabel: labels.yes, cancelLabel: labels.no,
+            }))) return;
           crudView.isLoading.value = true;
           try {
             if (id == null) throw new Error(`Cannot delete entity: "id" field is missing`);

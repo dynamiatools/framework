@@ -89,6 +89,9 @@ export class FieldResolver {
     // use it when the descriptor actually configured that; otherwise EntityRefLabel is the safe
     // default (read-only display of the already-loaded reference, works with zero extra config).
     // Collections of entities (many-to-many) are picked as a list of references.
+    // A reference kept by id (`sellerId`) travels as {id, name}: pick it instead of typing the id
+    if ((field as { reference?: boolean }).reference && params['entityAlias']) return FieldComponent.EntityRefPicker;
+
     if (field.entity && field.collection) {
       return params['entityAlias'] ? FieldComponent.EntityRefMultiPicker : FieldComponent.Label;
     }
@@ -125,6 +128,9 @@ export class FieldResolver {
   }
 
   private static _resolveLabel(field: ViewField): string {
+    // The server translates the labels for the request locale
+    const localized = (field as { localizedLabel?: string }).localizedLabel;
+    if (localized) return localized;
     if (field.label) return field.label;
     // Convert camelCase to Title Case
     return field.name

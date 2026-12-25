@@ -18,15 +18,15 @@ describe('dateConverter', () => {
     'keeps the calendar day of a date-only string in %s',
     (tz) => {
       inZone(tz, () => {
-        expect(dateConverter('2026-10-07')).toBe(new Date(2026, 9, 7).toLocaleDateString());
-        expect(dateConverter('2026-01-01')).toBe(new Date(2026, 0, 1).toLocaleDateString());
+        expect(dateConverter('2026-10-07')).toBe(new Date(2026, 9, 7).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }));
+        expect(dateConverter('2026-01-01')).toBe(new Date(2026, 0, 1).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }));
       });
     },
   );
 
   it('still formats full ISO instants through Date', () => {
     const iso = '2026-10-07T15:30:00Z';
-    expect(dateConverter(iso)).toBe(new Date(iso).toLocaleDateString());
+    expect(dateConverter(iso)).toBe(new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }));
   });
 
   it('returns empty for nullish and the raw value for garbage', () => {

@@ -32,6 +32,7 @@
                 :data-field-icon="field.icon"
                 :data-field-required="field.required"
                 :data-field-type="resolveViewFieldType(field)"
+                :data-field-component="field.resolvedComponent"
             >
               <label :for="field.name" class="dynamia-form-label">
                 {{ field.resolvedLabel }}

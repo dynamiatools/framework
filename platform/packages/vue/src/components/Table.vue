@@ -28,6 +28,7 @@
           class="dynamia-table-row"
           :class="{ 'dynamia-table-row-selected': view.selectedItem.value === row }"
           @click="view.selectRow(row)"
+          @dblclick="emit('open', row)"
         >
           <td
             v-for="col in view.columns.value"
@@ -58,16 +59,16 @@
     <!-- Pagination -->
     <div v-if="view.pagination.value" class="dynamia-table-pagination">
       <button type="button" :aria-label="labels.previousPage" :disabled="view.pagination.value.page <= 1" @click="view.prevPage()">←</button>
-      <span>{{ view.pagination.value.page }} / {{ view.pagination.value.pagesNumber }}</span>
+      <span>{{ view.pagination.value.page }} / {{ Math.max(view.pagination.value.pagesNumber, 1) }}</span>
       <button type="button" :aria-label="labels.nextPage" :disabled="view.pagination.value.page >= view.pagination.value.pagesNumber" @click="view.nextPage()">→</button>
       <select
-        v-if="pageSizes.length > 0"
+        v-if="sizeOptions.length > 0"
         class="dynamia-table-page-size"
         :aria-label="labels.pageSize"
         :value="view.pagination.value.pageSize"
         @change="view.setPageSize(Number(($event.target as HTMLSelectElement).value))"
       >
-        <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
+        <option v-for="size in sizeOptions" :key="size" :value="size">{{ size }}</option>
       </select>
     </div>
   </div>
@@ -75,13 +76,16 @@
 
 <script setup lang="ts">
 import type { VueTableView } from '../views/VueTableView.js';
+import { computed } from 'vue';
 import Field from './Field.vue';
 import { getPath } from '@dynamia-tools/ui-core';
 import { cellValue } from './cellValue.js';
 import { isCellComponent } from './fields/fieldComponents.js';
 import { useCrudOptions } from '../composables/useCrudOptions.js';
 
-defineProps<{
+const emit = defineEmits<{ open: [row: unknown] }>();
+
+const props = defineProps<{
   /** The VueTableView instance to render */
   view: VueTableView;
   /** Whether the table is in read-only mode */
@@ -89,4 +93,10 @@ defineProps<{
 }>();
 
 const { labels, pageSizes } = useCrudOptions();
+// The size in use is one of the choices even when the server default is another one
+const sizeOptions = computed(() => {
+  const current = props.view.pagination.value?.pageSize;
+  if (pageSizes.length === 0 || !current) return pageSizes;
+  return [...new Set([...pageSizes, current])].sort((a, b) => a - b);
+});
 </script>

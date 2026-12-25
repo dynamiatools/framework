@@ -131,6 +131,9 @@ export class VueCrudView extends CrudView {
     this.mode.value = 'list';
   }
 
+  /** What the server answered to the last save */
+  lastSaved: unknown = null;
+
   override async save(): Promise<void> {
     if (this.isLoading.value) return; // a second click while the first save is still running
     this.isLoading.value = true;

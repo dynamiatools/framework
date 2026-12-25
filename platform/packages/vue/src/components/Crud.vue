@@ -1,7 +1,7 @@
 <!-- Crud.vue: CRUD component orchestrating DataSetView (Table or Tree) + Form + Actions -->
 <template>
   <div class="dynamia-crud">
-    <div v-if="view.showDataSet.value || toolbarActions.length > 0" class="dynamia-crud-toolbar">
+    <div v-if="view.showDataSet.value || (!toolbarRowActions && toolbarActions.length > 0)" class="dynamia-crud-toolbar">
       <slot name="toolbar">
         <button
           v-if="!readOnly && view.showDataSet.value && !hasCreateAction"
@@ -22,6 +22,42 @@
           @action-response="emit('action-response', $event)"
           @action-error="emit('action-error', $event)"
         />
+        <template v-if="toolbarRowActions && view.showDataSet.value && view.tableView">
+          <!-- The actions of the selected row; a disabled fieldset disables its buttons -->
+          <fieldset v-if="!readOnly" class="dynamia-crud-selection" :disabled="!selected">
+            <button
+              v-if="!hasEditAction"
+              type="button"
+              class="dynamia-row-action-edit"
+              :title="labels.edit ?? 'Edit'"
+              :aria-label="labels.edit ?? 'Edit'"
+              @click="view.startEdit(selected)"
+            >
+              <i class="dynamia-action-icon fa fa-pencil-alt" aria-hidden="true" />
+            </button>
+            <Actions
+              v-if="menuActions.length > 0"
+              :actions="menuActions"
+              :view="view"
+              :client="client"
+              :auto-execute="autoExecuteActions"
+              :entity-class-name="view.getEntityClassName() ?? undefined"
+              :request="{ data: selected }"
+              @action-executed="emit('action-executed', $event)"
+              @action-response="emit('action-response', $event)"
+              @action-error="emit('action-error', $event)"
+            />
+          </fieldset>
+          <input
+            type="search"
+            class="dynamia-crud-search"
+            :placeholder="labels.search"
+            :aria-label="labels.search"
+            :value="view.tableView.getSearchQuery()"
+            @keydown.enter.prevent="view.tableView.search(($event.target as HTMLInputElement).value)"
+            @search="view.tableView.search(($event.target as HTMLInputElement).value)"
+          />
+        </template>
       </slot>
     </div>
 
@@ -37,8 +73,9 @@
         v-if="view.dataSetView.isTableView()"
         :view="view.tableView!"
         :read-only="readOnly ?? false"
+        @open="!readOnly && view.startEdit($event)"
       >
-        <template #actions="{ row }">
+        <template v-if="!toolbarRowActions" #actions="{ row }">
           <slot name="row-actions" :row="row">
             <RowActions
               v-if="!readOnly"
@@ -91,6 +128,7 @@
     </template>
 
     <!-- Form view (create / edit mode) -->
+    <h3 v-if="formShortcuts && view.showForm.value" class="dynamia-crud-title">{{ formTitle }}</h3>
     <Form
       v-if="view.showForm.value"
       :view="view.formView"
@@ -98,7 +136,14 @@
       :saving="view.isLoading.value"
       @submit="handleSave"
       @cancel="view.cancelEdit()"
-    />
+    >
+      <template v-if="formShortcuts" #actions>
+        <button type="submit" :disabled="view.isLoading.value">{{ labels.save }}</button>
+        <button type="button" :disabled="view.isLoading.value" @click="saveAnd('edit')">{{ labels.saveAndEdit }}</button>
+        <button type="button" :disabled="view.isLoading.value" @click="saveAnd('new')">{{ labels.saveAndNew }}</button>
+        <button type="button" @click="view.cancelEdit()">{{ labels.cancel }}</button>
+      </template>
+    </Form>
 
     <div v-if="view.isLoading.value" class="dynamia-crud-loading">
       <slot name="loading"><span>{{ labels.saving }}</span></slot>
@@ -172,7 +217,29 @@ const resolvedActions = computed(() => {
  * row, so it goes to the row menu. The rest stay in the toolbar: the ones that need no row (`New`, the search box and
  * the filters, which draw themselves with a renderer) and the ones that are not crud actions.
  */
-const { labels } = useCrudOptions();
+const { labels, toolbarRowActions, formShortcuts } = useCrudOptions();
+const selected = computed(() => {
+  const row = props.view.tableView?.selectedItem.value;
+  // A row of a previous page or search is no longer selected
+  return row && props.view.tableView?.rows.value.includes(row) ? row : null;
+});
+const formTitle = computed(() => {
+  const verb = props.view.mode.value === 'create' ? labels.createTitle : labels.editTitle;
+  return `${verb} ${props.view.entityMetadata?.name ?? ''}`.trim();
+});
+
+async function saveAnd(next: 'edit' | 'new') {
+  if (!props.view.formView.validate()) return;
+  const values = { ...props.view.formView.values.value };
+  try {
+    await props.view.save();
+  } catch {
+    return;
+  }
+  emit('save', values);
+  if (next === 'new') props.view.startCreate();
+  else props.view.startEdit((props.view.lastSaved as { data?: unknown } | null)?.data ?? props.view.lastSaved ?? values);
+}
 
 function isRowAction(action: ActionMetadata): boolean {
   if (action.type !== 'CrudAction' || action.runtime === 'FRONTEND' || action.renderer) return false;

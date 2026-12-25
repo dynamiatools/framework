@@ -67,7 +67,10 @@ export class LayoutEngine {
         // First occurrence of this named group → flush accumulated ungrouped fields first,
         // then emit the complete group (all its fields collected earlier in one section).
         flushDefault();
-        const allGroupFields = groupedFields.get(groupName) ?? [];
+        // In the order the group lists them
+        const order = descriptor.fieldGroups?.find((g: { name: string }) => g.name === groupName) as { fields?: string[] } | undefined;
+        const position = (name: string) => order?.fields?.indexOf(name) ?? 0;
+        const allGroupFields = [...(groupedFields.get(groupName) ?? [])].sort((a, b) => position(a.name) - position(b.name));
         const groupParams = LayoutEngine._findGroupParams(descriptor, groupName);
         const resolvedGroup: ResolvedGroup = {
           name: groupName,
@@ -141,7 +144,8 @@ export class LayoutEngine {
       const fg = descriptor.fieldGroups.find((g: { name: string }) => g.name === groupName);
       if (fg) {
         const result: { label?: string; icon?: string } = {};
-        if (fg.label !== undefined) result.label = fg.label;
+        const label = (fg as { localizedLabel?: string }).localizedLabel ?? fg.label;
+        if (label !== undefined) result.label = label;
         if (fg.icon !== undefined) result.icon = fg.icon;
         return result;
       }

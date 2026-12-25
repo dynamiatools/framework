@@ -47,6 +47,14 @@ export class VueTableView extends TableView {
 
   override async initialize(): Promise<void> {
     this._columnsRef.value = FieldResolver.resolveFields(this.descriptor, this.entityMetadata);
+    // The order the descriptor declares (`orderBy: name` or `name desc`)
+    const [orderBy, direction] = String(this.descriptor.params?.['orderBy'] ?? '').trim().split(/\s+/);
+    if (orderBy && /^[\w.]+$/.test(orderBy)) {
+      this.state.sortField = orderBy;
+      this.state.sortDir = direction?.toLowerCase() === 'desc' ? 'desc' : 'asc';
+      this.sortField.value = this.state.sortField;
+      this.sortDir.value = this.state.sortDir;
+    }
     this.isInitialized.value = true;
     this.state.initialized = true;
   }
