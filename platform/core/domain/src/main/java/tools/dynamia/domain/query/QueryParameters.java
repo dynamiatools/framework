@@ -47,6 +47,10 @@ public class QueryParameters extends HashMap<String, Object> implements Serializ
     private final List<String> sortedKeys = new ArrayList<>();
 
     private QueryParameters nestedParameters;
+    private QueryParameters restriction;
+
+    /** Prefix of the query parameter names of the {@link #setRestriction(QueryParameters) restriction}. */
+    public static final String RESTRICTION_PREFIX = "restriction_";
 
     private boolean readOnly;
     private EntityMapper<?> mapper;
@@ -118,6 +122,7 @@ public class QueryParameters extends HashMap<String, Object> implements Serializ
     @Override
     public void clear() {
         super.clear();
+        restriction = null;
         groups = new ArrayList<>();
 
     }
@@ -421,6 +426,21 @@ public class QueryParameters extends HashMap<String, Object> implements Serializ
             nestedParameters.applyTo(query);
         }
 
+        if (restriction != null) {
+            restriction.applyTo(new AbstractQuery<>(query) {
+                @Override
+                public AbstractQuery<?> setParameter(String name, Object value) {
+                    getDelegate().setParameter(RESTRICTION_PREFIX + name, value);
+                    return this;
+                }
+
+                @Override
+                public void setHint(String name, Object value) {
+                    getDelegate().setHint(name, value);
+                }
+            });
+        }
+
         if (!hints.isEmpty()) {
             hints.forEach(query::setHint);
         }
@@ -442,6 +462,26 @@ public class QueryParameters extends HashMap<String, Object> implements Serializ
             }
         });
         super.putAll(m);
+        if (m instanceof QueryParameters other && other.restriction != null) {
+            restriction = other.restriction;
+        }
+    }
+
+    /**
+     * Conditions every result must meet whatever the rest of the parameters say: {@link tools.dynamia.domain.util.QueryBuilder}
+     * wraps the whole where clause in parentheses and adds them with AND, with their own parameter names, so no other
+     * condition can widen or overwrite them. Replaces any previous restriction.
+     *
+     * @param restriction the conditions, or {@code null} for none
+     * @return these parameters
+     */
+    public QueryParameters setRestriction(QueryParameters restriction) {
+        this.restriction = restriction;
+        return this;
+    }
+
+    public QueryParameters getRestriction() {
+        return restriction;
     }
 
     /**

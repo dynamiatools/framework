@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.logger.LoggingService;
 import tools.dynamia.crud.CrudPage;
+import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.viewers.JsonView;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -36,7 +37,9 @@ public class RestNavigationFormContextOperation {
         try {
             var descriptor = RestNavigationContext.getJsonFormDescriptor(page.getEntityClass(), true);
             var view = new JsonView<>(descriptor);
-            view.setValue(ObjectOperations.newInstance(page.getEntityClass()));
+            Object blank = ObjectOperations.newInstance(page.getEntityClass());
+            CrudRuleSet.of(page.getEntityClass(), page).onNew(blank);
+            view.setValue(blank);
             result.set("defaults", mapper.readTree(view.renderJson()));
         } catch (Exception e) {
             // An entity that cannot be created or serialized empty has no defaults to show

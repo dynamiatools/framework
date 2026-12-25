@@ -20,10 +20,12 @@ import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.StringPojoParser;
 import tools.dynamia.domain.ValidationError;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.dynamia.domain.util.DomainUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import tools.dynamia.crud.CrudPage;
+import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.viewers.JsonView;
 import tools.dynamia.viewers.ViewDescriptor;
 
@@ -69,8 +71,9 @@ public class RestNavigationCreateOperation {
 
         ViewDescriptor descriptor = RestNavigationContext.getJsonFormDescriptor(entityClass, true);
         JsonView jsonView = new JsonView(descriptor);
+        JsonNode json;
         try {
-            StringPojoParser.createJsonMapper().readTree(jsonData);
+            json = StringPojoParser.createJsonMapper().readTree(jsonData);
         } catch (JacksonException e) {
             throw new ValidationError("Invalid JSON");
         }
@@ -83,7 +86,9 @@ public class RestNavigationCreateOperation {
                 ctx.verifyReference(page, ObjectOperations.invokeGetMethod(value, info));
             }
         });
-        Object newEntity = ctx.getCrudService().create(value);
+        var rules = CrudRuleSet.of(entityClass, page);
+        rules.applyNew(value, name -> json.has(name) || json.propertyNames().stream().anyMatch(key -> key.startsWith(name + ".")));
+        Object newEntity = rules.save(value, ctx.getCrudService(), () -> ctx.getCrudService().create(value));
 
         return RestNavigationContext.buildJsonResponse(descriptor, newEntity, "Created Successfully");
     }

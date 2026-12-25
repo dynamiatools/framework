@@ -12,6 +12,8 @@ import tools.dynamia.commons.StringPojoParser;
 import tools.dynamia.crud.AbstractCrudRemoteAction;
 import tools.dynamia.crud.CrudAction;
 import tools.dynamia.crud.CrudActionEvent;
+import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.crud.actions.DeleteAction;
 import tools.dynamia.crud.CrudState;
 import tools.dynamia.crud.actions.remote.SaveSupport;
 import tools.dynamia.domain.services.CrudService;
@@ -93,7 +95,7 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
         var controller = new HeadlessCrudController(entityClass, crudService);
         var view = new HeadlessCrudView(controller, state);
         List<Object> many = entitiesOf(request, entityClass, crudService);
-        Object entity = many.isEmpty() ? entityOf(request, entityClass, crudService) : many.get(0);
+        Object entity = many.isEmpty() ? entityOf(request, entityClass, controller) : many.get(0);
         if (many.size() > 1) {
             controller.setSelection(many);
         }
@@ -164,7 +166,9 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private Object entityOf(ActionExecutionRequest request, Class entityClass, CrudService crudService) {
+    private Object entityOf(ActionExecutionRequest request, Class entityClass, HeadlessCrudController<?> controller) {
+        CrudService crudService = controller.getCrudService();
+        CrudRuleSet rules = controller.rules();
         if (request.getDataId() != null && !request.getDataId().isBlank()) {
             Object entity = records.find(entityClass, request.getDataId(), crudService);
             if (entity == null) {
@@ -178,6 +182,15 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
             Object entity = id != null ? records.find(entityClass, id, crudService) : ObjectOperations.newInstance(entityClass);
             if (entity == null) {
                 throw new IllegalArgumentException(entityClass.getSimpleName() + " with id " + id + " not found");
+            }
+            if (!rules.isEmpty()) {
+                if (id == null) {
+                    rules.onNew(entity);
+                } else if (delegate instanceof DeleteAction) {
+                    return entity; // a delete writes nothing, its rules see the record as it is stored
+                } else {
+                    controller.checkEdit(entity);
+                }
             }
             records.patch(entity, SaveSupport.jsonFormDescriptor(entityClass), map);
             return entity;

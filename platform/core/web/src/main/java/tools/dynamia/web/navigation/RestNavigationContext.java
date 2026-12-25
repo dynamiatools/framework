@@ -31,6 +31,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import tools.dynamia.commons.StringPojoParser;
 import tools.dynamia.crud.CrudPage;
+import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.crud.cfg.ConfigPage;
 import tools.dynamia.domain.query.DataPaginator;
 import tools.dynamia.domain.services.CrudService;
@@ -182,11 +183,15 @@ public class RestNavigationContext {
             RestNavigationQuerySupport.parseConditions(query, tableDescriptor);
         }
 
+        var restriction = CrudRuleSet.of(entityClass, page).restriction();
         Object result;
-        if (pageParams == null && (tableDescriptor == null || !tableDescriptor.getParams().containsKey("conditions"))) {
+        if (restriction == null && pageParams == null && (tableDescriptor == null || !tableDescriptor.getParams().containsKey("conditions"))) {
             result = crudService.find(entityClass, id);
         } else {
             query.and("e.id = " + id.longValue());
+            if (restriction != null) {
+                query.getQueryParameters().setRestriction(restriction);
+            }
             var found = crudService.executeQuery(query);
             result = found.isEmpty() ? null : found.getFirst();
         }

@@ -1,6 +1,8 @@
 package tools.dynamia.crud.headless;
 
+import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.crud.actions.remote.SaveSupport;
+import tools.dynamia.navigation.RemoteActionContext;
 import tools.dynamia.domain.services.CrudService;
 import tools.dynamia.viewers.ViewDescriptor;
 
@@ -19,11 +21,13 @@ public interface HeadlessRecords {
 
     /**
      * @param id the id as it came in the request
-     * @return the record, or null when there is none
+     * @return the record, or null when there is none or it is out of the {@code CrudRules.onQuery} conditions
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     default Object find(Class<?> entityClass, Object id, CrudService crudService) {
-        return crudService.find((Class) entityClass, (Serializable) id);
+        Object record = crudService.find((Class) entityClass, (Serializable) id);
+        var rules = CrudRuleSet.of(entityClass, RemoteActionContext.currentPage());
+        return record != null && rules.isInScope((Serializable) id, crudService) ? record : null;
     }
 
     /** Writes on `entity` the values of the request. */

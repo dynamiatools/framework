@@ -54,6 +54,11 @@ public class InMemoryCrudService extends AbstractCrudService {
         }
         parameters.setType(type);
         fireListeners(parameters, EventType.BEFORE_QUERY);
+        if (parameters.getRestriction() != null) {
+            for (Map.Entry<String, Object> entry : parameters.getRestriction().entrySet()) {
+                objects = filterByProperty(objects, entry.getKey(), entry.getValue());
+            }
+        }
         if (parameters.isEmpty()) {
             return objects;
         } else {

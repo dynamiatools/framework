@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.*;
 import tools.dynamia.actions.*;
 import tools.dynamia.actions.flow.FlowTokenException;
 import tools.dynamia.app.metadata.*;
+import tools.dynamia.commons.Mappable;
 import tools.dynamia.commons.ObjectOperations;
+import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.domain.Referenceable;
 import tools.dynamia.commons.logger.LoggingService;
 import tools.dynamia.crud.CrudRemoteAction;
 import tools.dynamia.crud.CrudState;
@@ -34,6 +37,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
@@ -256,13 +260,17 @@ public class ApplicationMetadataController {
     private static Object findReferable(Class<?> entityClass, Object id) {
         Serializable key = toKey(entityClass, id);
         Object record = key != null ? DomainUtils.lookupCrudService().find((Class) entityClass, key) : null;
-        if (record == null || !RemoteActionRecords.authorizers().stream().allMatch(a -> a.isReferenceAllowed(null, record))) {
+        if (record == null || !RemoteActionRecords.authorizers().stream().allMatch(a -> a.isReferenceAllowed(null, record))
+                || !CrudRuleSet.of(entityClass, null).isInScope(key, DomainUtils.lookupCrudService())) {
             throw new IllegalArgumentException(entityClass.getSimpleName() + " with id " + id + " not found");
         }
         return record;
     }
 
     private static Serializable toKey(Class<?> entityClass, Object id) {
+        if (id instanceof UUID uuid) {
+            return uuid;
+        }
         if (!(id instanceof String || id instanceof Long || id instanceof Integer)) {
             return null;
         }
@@ -270,6 +278,13 @@ public class ApplicationMetadataController {
         Class<?> type = property != null ? property.getType() : null;
         if (type == String.class) {
             return id.toString();
+        }
+        if (type == UUID.class) {
+            try {
+                return UUID.fromString(id.toString());
+            } catch (IllegalArgumentException e) {
+                return (Serializable) id;
+            }
         }
         try {
             if (type == Integer.class || type == int.class) {
@@ -556,7 +571,16 @@ public class ApplicationMetadataController {
 
     @GetMapping(value = "/entities/ref/{alias}/{id}", produces = "application/json")
     public EntityReference getEntityReference(@PathVariable String alias, @PathVariable String id) {
-        return DomainUtils.getEntityReference(alias, id);
+        var repo = DomainUtils.getEntityReferenceRepositoryByAlias(alias);
+        if (repo == null) {
+            return null;
+        }
+        Class<?> entityClass = ObjectOperations.findClass(repo.getEntityClassName());
+        // a refused id is answered like a missing one
+        if (!isReferenceReadable(entityClass, id)) {
+            return null;
+        }
+        return publicReference(entityClass, repo.load(id));
     }
 
     @GetMapping(value = "/entities/ref/{alias}/search", produces = "application/json")
@@ -566,9 +590,47 @@ public class ApplicationMetadataController {
 
 
         if (repo != null) {
-            return repo.find(query, params);
+            Class<?> entityClass = ObjectOperations.findClass(repo.getEntityClassName());
+            List<EntityReference> found = repo.find(query, params);
+            return found.stream()
+                    .filter(reference -> isReferenceReadable(entityClass, reference.getId()))
+                    .map(reference -> publicReference(entityClass, reference))
+                    .toList();
         }
         return List.of();
+    }
+
+    /**
+     * With {@code RestNavigationAuthorizer}s, every one must allow referencing the entity behind the id. One that cannot
+     * be loaded cannot be checked, so it is not readable.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static boolean isReferenceReadable(Class<?> entityClass, Object id) {
+        var authorizers = RemoteActionRecords.authorizers();
+        if (authorizers.isEmpty()) {
+            return true;
+        }
+        try {
+            Serializable key = entityClass != null ? toKey(entityClass, id) : null;
+            Object entity = key != null ? DomainUtils.lookupCrudService().find((Class) entityClass, key) : null;
+            return entity != null && authorizers.stream().allMatch(a -> a.isReferenceAllowed(null, entity));
+        } catch (RuntimeException e) {
+            logger.warn("Cannot check the reference " + id + " of " + entityClass + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * What a client receives: attributes and description only when the entity itself chooses them, through
+     * {@link Referenceable} or {@link Mappable}. A copy, the repository may cache the original.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static EntityReference publicReference(Class<?> entityClass, EntityReference reference) {
+        if (reference == null || (entityClass != null
+                && (Referenceable.class.isAssignableFrom(entityClass) || Mappable.class.isAssignableFrom(entityClass)))) {
+            return reference;
+        }
+        return new EntityReference(reference.getId(), reference.getClassName(), reference.getName());
     }
 
 }

@@ -615,6 +615,54 @@ Implement `FlowRemoteAction` directly (the low level API, see
 alone, needs a step the replay runtime does not produce yet (`DIALOG`, `REDIRECT`, `CALL`, `CUSTOM`), or cannot ask the same
 questions on every run.
 
+### Pattern: CRUD rules without a user interface
+
+Rules written in `CrudController` hooks only run in ZK screens. Put the business rules of an entity in a `CrudRules` bean
+instead: the ZK CRUD controller, the REST navigation API and the headless actions all apply it.
+
+```java
+@Component
+public class InvoiceRules implements CrudRules<Invoice> {
+
+    @Override
+    public Class<Invoice> getEntityClass() {
+        return Invoice.class;
+    }
+
+    @Override
+    public void onQuery(QueryParameters params) {   // lists and records reached by id
+        params.add("branch", Branches.current());
+    }
+
+    @Override
+    public void checkDelete(Invoice invoice) {      // one refused record stops a bulk delete
+        if (invoice.isPaid()) {
+            throw new ValidationError("A paid invoice cannot be deleted");   // 422 in REST
+        }
+    }
+}
+```
+
+| hook | when |
+|---|---|
+| `onQuery` | every list and every load by id; added with AND around the other conditions, strings compared by equality |
+| `onNew` | new records, and the defaults of `GET <page>/_context`; in a REST create it only fills what the client did not send |
+| `checkEdit` | before editing, on the stored record |
+| `checkDelete` | before deleting, on the stored record |
+| `beforeSave` / `afterSave` | around the write, in one transaction |
+
+`getOrder()` sorts several rules; `appliesTo(CrudPage)` narrows them to a page, and is not asked when there is no page.
+
+Not covered: code that writes through `CrudService` directly, `/apps/api/crud-service`, entity references and pickers, and
+ZK controllers that override `query()` without using `getParams()`. A custom `CrudService` must honour
+`QueryParameters.getRestriction()` (`QueryBuilder` already does).
+
+### Entity references
+
+`/apps/api/metadata/entities/ref/{alias}` returns a reference only when every `RestNavigationAuthorizer` allows the entity
+behind it, and returns attributes only for `Referenceable` or `Mappable` entities. Cached references are kept apart per
+`ReferenceCacheScope` (the Hibernate tenant by default).
+
 ### Pattern 3: Conditional Actions
 
 **✅ CORRECT**: Actions that check conditions

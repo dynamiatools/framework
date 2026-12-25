@@ -332,6 +332,11 @@ public class SubcrudController<E> extends CrudController<E> implements SubcrudCo
      * </ul>
      */
     @Override
+    boolean isSaveDeferred() {
+        return DomainUtils.findEntityId(parent) == null;
+    }
+
+    @Override
     public void delete() {
         Serializable parentId = DomainUtils.findEntityId(parent);
         if (parentId == null) {
@@ -479,6 +484,7 @@ public class SubcrudController<E> extends CrudController<E> implements SubcrudCo
         for (E entity : toBeCreatedEntities) {
             if (DomainUtils.findEntityId(entity) == null) {
                 crudService.create(entity);
+                rules().afterSave(entity);
             }
         }
         toBeCreatedEntities.clear();
@@ -500,6 +506,7 @@ public class SubcrudController<E> extends CrudController<E> implements SubcrudCo
     public void doUpdates() {
         for (E entity : toBeUpdatedEntities) {
             crudService.update(entity);
+            rules().afterSave(entity);
         }
         toBeUpdatedEntities.clear();
         for (SubcrudController subCrud : getSubcontrollers()) {

@@ -20,6 +20,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import tools.dynamia.commons.collect.PagedList;
 import tools.dynamia.crud.CrudPage;
+import tools.dynamia.crud.CrudRuleSet;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.dynamia.domain.ValidationError;
@@ -110,6 +111,7 @@ public class RestNavigationReadOperation {
         RestNavigationQuerySupport.parseConditions(query, descriptor);
         RestNavigationQuerySupport.applyRequestSearch(request, query, descriptor, "e");
         RestNavigationQuerySupport.applyRequestSorting(request, query, descriptor);
+        CrudRuleSet.of(entityClass, page).restrict(query.getQueryParameters());
 
         int pageSize = RestNavigationQuerySupport.getParameterNumber(request, "size");
         int currentPage = RestNavigationQuerySupport.getParameterNumber(request, "page");
@@ -162,6 +164,7 @@ public class RestNavigationReadOperation {
         }
         RestNavigationQuerySupport.parseConditions(query, descriptor);
         spec = QuerySpecProcessor.process(context, spec, query, "e");
+        CrudRuleSet.of(entityClass, page).restrict(query.getQueryParameters());
 
         int currentPage = spec.page() == null ? 1 : spec.page();
         query.getQueryParameters().paginate(QuerySpecProcessor.pageSize(spec));

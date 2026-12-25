@@ -32,6 +32,7 @@ import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.StringPojoParser;
 import tools.dynamia.commons.logger.AbstractLoggable;
 import tools.dynamia.crud.CrudPage;
+import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.navigation.PageNotFoundException;
 import tools.dynamia.viewers.Field;
 import tools.dynamia.viewers.JsonViewDescriptorDeserializer;
@@ -90,6 +91,9 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
 
         final Object entity = ctx.findInScope(page, id);
 
+        var rules = CrudRuleSet.of(entityClass, page);
+        rules.checkEdit(entity);
+
         ViewDescriptor descriptor = RestNavigationContext.getJsonFormDescriptor(entityClass, true);
         try {
             applyPatch(descriptor, entity, jsonData, value -> ctx.verifyReference(page, value));
@@ -97,7 +101,8 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
             log("Error updating entity", e);
             throw new ValidationError("Invalid JSON");
         }
-        return RestNavigationContext.buildJsonResponse(descriptor, ctx.getCrudService().update(entity), "Updated Successfully");
+        Object updated = rules.save(entity, ctx.getCrudService(), () -> ctx.getCrudService().update(entity));
+        return RestNavigationContext.buildJsonResponse(descriptor, updated, "Updated Successfully");
     }
     /**
      * Writes on `entity` the fields of the JSON object that `descriptor` lists, converted to the type of each property.

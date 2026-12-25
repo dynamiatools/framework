@@ -32,6 +32,7 @@ import tools.dynamia.integration.Containers;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -281,14 +282,21 @@ public class DefaultEntityReferenceRepository<ID extends Serializable> extends C
             return null;
         }
 
-        @SuppressWarnings("unchecked") EntityReference<ID> reference = loadFromCache(id, EntityReference.class);
+        String scope = isCacheable() ? currentScope() : null;
+        ScopedReferences cached = scope != null && loadFromCache(id, Object.class) instanceof ScopedReferences found ? found : null;
+        @SuppressWarnings("unchecked") EntityReference<ID> reference = cached != null ? (EntityReference<ID>) cached.references.get(scope) : null;
 
         if (reference == null) {
             try {
                 Object entity = getCrudService().find(entityClass, id);
                 reference = createEntityReference(id, entity);
-                if (reference != null) {
-                    saveToCache(reference.getId(), reference);
+                if (reference != null && scope != null) {
+                    var updated = new ScopedReferences();
+                    if (cached != null) {
+                        updated.references.putAll(cached.references);
+                    }
+                    updated.references.put(scope, reference);
+                    saveToCache(reference.getId(), updated);
                 }
             } catch (Exception e) {
                 logger.error("Error loading EntityReference id [" + id + "], entity class [" + getEntityClassName() + "]", e);
@@ -579,12 +587,35 @@ public class DefaultEntityReferenceRepository<ID extends Serializable> extends C
             try {
                 Object key = DomainUtils.findEntityId(entity);
                 if (key != null) {
-                    removeFromCache(fixKey(key));
+                    removeFromCache(key); // evicts the references of every scope
                 }
             } catch (Exception e) {
                 logger.error("Error clearing cache from EntityReferenceRepository - Entity: " + entityClass, e);
             }
         }
+    }
+
+    /** The scope of the running code, or null when it cannot be told, so nothing is read from or written to the cache. */
+    private String currentScope() {
+        try {
+            var scopes = Containers.get().findObjects(ReferenceCacheScope.class);
+            var scope = new StringBuilder();
+            if (scopes != null) {
+                scopes.forEach(s -> {
+                    String current = s.currentScope();
+                    scope.append(current == null ? "" : current).append('|');
+                });
+            }
+            return scope.toString();
+        } catch (RuntimeException e) {
+            logger.warn("Reference cache not used, its scope is unknown: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /** What is cached under an id: one reference per {@link ReferenceCacheScope}. */
+    private static final class ScopedReferences implements Serializable {
+        private final HashMap<String, EntityReference<?>> references = new HashMap<>();
     }
 
     /**

@@ -29,6 +29,9 @@ import tools.dynamia.commons.*;
 import tools.dynamia.commons.logger.LoggingService;
 import tools.dynamia.commons.logger.SLF4JLoggingService;
 import tools.dynamia.crud.CrudControllerAPI;
+import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.navigation.NavigationManager;
+import tools.dynamia.navigation.Page;
 import tools.dynamia.crud.QueryProjectionBuilder;
 import tools.dynamia.domain.CrudServiceException;
 import tools.dynamia.domain.LoadPlan;
@@ -316,6 +319,12 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
     private final ClassMessages messages = ClassMessages.get(CrudController.class);
 
 
+    /** The record whose {@code CrudRules.checkEdit} already ran when it was opened. */
+    private transient Object editChecked;
+
+    /** Whether {@link #doQuery()} already applied the rules to the query being run. */
+    private transient boolean queryRestricted;
+
     /**
      * Default constructor. The entity class must be set later or will be inferred from generic type.
      */
@@ -462,6 +471,7 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
     public void query() {
 
         try {
+            restrictByRules();
             if (ObjectOperations.isAssignable(entityClass, QueryExecuter.class)) {
                 QueryExecuter queryExecutor = (QueryExecuter) ObjectOperations.newInstance(entityClass);
                 setQueryResult(new ListDataSet(queryExecutor.executeQuery(crudService, getParams())));
@@ -551,6 +561,7 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
         if (entityClass != null) {
             try {
                 entity = ObjectOperations.newInstance(entityClass);
+                rules().onNew(entity);
                 ObjectOperations.setupBean(entity, getDefaultEntityValues());
             } catch (Exception ex) {
                 logger.error("Error creating new entity", ex);
@@ -1037,11 +1048,90 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
             configurePaginator();
             configureSorter();
             beforeQuery();
+            restrictByRules();
+            queryRestricted = true;
             query();
 
         } catch (Exception e) {
             exceptionCaught(e);
+        } finally {
+            queryRestricted = false;
         }
+    }
+
+    /** The {@code CrudRules} of the entity on the current page. */
+    CrudRuleSet rules() {
+        Page page = null;
+        try {
+            var navigation = NavigationManager.getCurrent();
+            page = navigation != null ? navigation.getCurrentPage() : null;
+        } catch (RuntimeException e) {
+            // no navigation here, as in a background thread: every rule of the entity applies
+        }
+        return CrudRuleSet.of(entityClass, page);
+    }
+
+    /** Adds the {@code CrudRules.onQuery} conditions to the parameters, once per query. */
+    void restrictByRules() {
+        if (!queryRestricted) {
+            rules().restrict(getParams());
+        }
+    }
+
+    /** Whether {@link #save()} only queues the record, to write it later. */
+    boolean isSaveDeferred() {
+        return false;
+    }
+
+    /**
+     * The save of the entity between the hooks and the rules. With rules it all runs in one transaction, so a rejected
+     * save writes nothing.
+     */
+    private void writeEntity(boolean withChildren) {
+        var rules = rules();
+        Callback write = () -> {
+            if (withChildren) {
+                doDeletesInSubcontrollers();
+            }
+            beforeSave();
+            rules.beforeSave(getEntity());
+            save();
+            if (withChildren) {
+                doChangesInSubcontrollers();
+            }
+            if (!isSaveDeferred()) {
+                rules.afterSave(getEntity());
+            }
+        };
+
+        if (rules.isEmpty()) {
+            write.doSomething();
+            return;
+        }
+
+        var id = DomainUtils.findEntityId(getEntity());
+        if (id != null && getEntity() != editChecked) {
+            Object stored = crudService.find(entityClass, id);
+            rules.checkEdit(stored != null ? stored : getEntity());
+        }
+        boolean newTransaction = saveWithNewTransaction;
+        saveWithNewTransaction = false; // save() joins the transaction of the rules
+        try {
+            crudService.executeWithinTransaction(write);
+        } finally {
+            saveWithNewTransaction = newTransaction;
+        }
+    }
+
+    private void checkDeleteRules() {
+        var rules = rules();
+        if (rules.isEmpty()) {
+            return;
+        }
+        Object row = getSelected();
+        Serializable id = row instanceof BeanMap beanMap ? (Serializable) beanMap.getId() : DomainUtils.findEntityId(row);
+        Object stored = id != null ? crudService.find(entityClass, id) : null;
+        rules.checkDelete(stored != null ? stored : toEntity(row));
     }
 
     /**
@@ -1099,10 +1189,7 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
         Callback saveCallbak = () -> {
             saved = false;
             try {
-                doDeletesInSubcontrollers();
-                beforeSave();
-                save();
-                doChangesInSubcontrollers();
+                writeEntity(true);
                 showMessageOnSaveSuccessfull();
                 saved = true;
                 afterSave();
@@ -1195,8 +1282,7 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
     public final void doSaveAndEdit() {
         saved = false;
         try {
-            beforeSave();
-            save();
+            writeEntity(false);
             UIMessages.showMessage(messages.get("saveAndEditMessage", name));
             afterSave();
             setSelected(getEntity());
@@ -1222,7 +1308,16 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
             beforeEdit();
             var entityId = DomainUtils.findEntityId(ent);
             if (entityId != null) {
-                setEntity(crudService.load(entityClass, entityId, getFormLoadPlan()));
+                E stored = crudService.load(entityClass, entityId, getFormLoadPlan());
+                try {
+                    rules().checkEdit(stored);
+                } catch (ValidationError e) {
+                    saved = false;
+                    exceptionCaught(e);
+                    return;
+                }
+                editChecked = stored;
+                setEntity(stored);
             } else {
                 setEntity((E) ent);
             }
@@ -1242,6 +1337,12 @@ public class CrudController<E> extends SelectorComposer implements Serializable,
         deleted = false;
         if (getSelected() != null) {
             beforeDelete();
+            try {
+                checkDeleteRules();
+            } catch (ValidationError e) {
+                exceptionCaught(e);
+                return;
+            }
             UIMessages.getDisplayer().showCustomQuestion(messages.get("deleteConfirmMessage", name, getSelected()), messages.get("deleteConfirmTitle"),
                     messages.get("deleteYesLabel"), messages.get("deleteNoLabel"), MessageType.CRITICAL, () -> {
                         try {

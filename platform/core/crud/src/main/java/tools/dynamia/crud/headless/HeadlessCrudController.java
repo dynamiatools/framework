@@ -4,6 +4,8 @@ import tools.dynamia.commons.BeanSorter;
 import tools.dynamia.commons.Callback;
 import tools.dynamia.commons.ClassMessages;
 import tools.dynamia.crud.CrudControllerAPI;
+import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.navigation.RemoteActionContext;
 import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.query.DataPaginator;
 import tools.dynamia.domain.query.QueryParameters;
@@ -13,6 +15,7 @@ import tools.dynamia.ui.MessageType;
 import tools.dynamia.ui.UIMessages;
 import tools.dynamia.domain.query.DataSet;
 
+import java.io.Serializable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,9 +49,37 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
     private Callback onSaveCallback;
     private final Map<String, Object> parameters = new HashMap<>();
 
+    private final CrudRuleSet rules;
+    /** The record whose {@code checkEdit} already ran on its stored state. */
+    private Object editChecked;
+
     public HeadlessCrudController(Class<E> entityClass, CrudService crudService) {
         this.entityClass = entityClass;
         this.crudService = crudService;
+        this.rules = CrudRuleSet.of(entityClass, RemoteActionContext.currentPage());
+    }
+
+    CrudRuleSet rules() {
+        return rules;
+    }
+
+    /** Runs {@code checkEdit} on a record that is about to be changed. */
+    void checkEdit(Object stored) {
+        rules.checkEdit(stored);
+        editChecked = stored;
+    }
+
+    @SuppressWarnings("unchecked")
+    private E stored(E target) {
+        Serializable id = DomainUtils.findEntityId(target);
+        Object found = id != null ? crudService.find(entityClass, id) : null;
+        return found != null ? (E) found : target;
+    }
+
+    private void checkDelete() {
+        if (!rules.isEmpty()) {
+            targets().forEach(target -> rules.checkDelete(stored(target)));
+        }
     }
 
     /**
@@ -72,7 +103,11 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
 
     @Override
     public void save() {
-        savedEntity = crudService.save(entity, DomainUtils.findEntityId(entity));
+        Serializable id = DomainUtils.findEntityId(entity);
+        if (!rules.isEmpty() && id != null && entity != editChecked) {
+            rules.checkEdit(stored(entity));
+        }
+        savedEntity = rules.save(entity, crudService, () -> crudService.save(entity, id));
     }
 
     @Override
@@ -102,6 +137,11 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
 
     @Override
     public void delete() {
+        checkDelete(); // every record before the first one is deleted
+        deleteTargets();
+    }
+
+    private void deleteTargets() {
         for (E target : targets()) {
             if (DomainUtils.isEntity(target)) {
                 crudService.delete(target.getClass(), DomainUtils.findEntityId(target));
@@ -139,6 +179,7 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
             UIMessages.showMessage(MESSAGES.get("deleteSelectItemMessage", entityName()), MessageType.WARNING);
             return;
         }
+        checkDelete();
         UIMessages.getDisplayer().showCustomQuestion(
                 targets().size() > 1
                         ? MESSAGES.get("deleteManyConfirmMessage", targets().size(), entityName())
@@ -146,7 +187,7 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
                 MESSAGES.get("deleteConfirmTitle"),
                 MESSAGES.get("deleteYesLabel"), MESSAGES.get("deleteNoLabel"), MessageType.CRITICAL, () -> {
                     try {
-                        delete();
+                        deleteTargets();
                         deleted = true;
                         UIMessages.showMessage(MESSAGES.get("deletedSuccessfully", entityName()), MessageType.NORMAL);
                         selected = null;
