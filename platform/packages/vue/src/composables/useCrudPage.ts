@@ -3,6 +3,7 @@
 import { useCrudOptions } from './useCrudOptions.js';
 import { ref, shallowRef, onMounted } from 'vue';
 import type { Ref } from 'vue';
+import { DynamiaApiError } from '@dynamia-tools/sdk';
 import type { ActionMetadata, NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
 import type { TreeNode } from '@dynamia-tools/ui-core';
 import { ClientActionRegistry, CrudPageResolver } from '@dynamia-tools/ui-core';
@@ -14,6 +15,7 @@ import { useInput } from './useInput.js';
 import { useFormDialog } from './useFormDialog.js';
 import { isCreateCrudAction, isDeleteCrudAction, isEditCrudAction } from '../actions/crudActionUtils.js';
 import { dispatchCrudDelete, dispatchCrudSave } from '../actions/crudActionDispatch.js';
+import { mergePageActions } from '../actions/pageActions.js';
 import { toQuerySpec, toRestQuery } from '../actions/crudQuery.js';
 
 // An export reads at most 20 000 records
@@ -27,7 +29,8 @@ export interface UseCrudPageOptions {
   /** DynamiaClient instance used for all API calls */
   client: DynamiaClient;
   /**
-   * Whether save and delete go through the entity's server actions when it has them (default). With `false` they always use
+   * Whether save and delete go through the server actions when there are any (default): those of the page
+   * (`/apps/api/metadata/pages/actions`), or the entity's on a server without that endpoint. With `false` they always use
    * the REST CRUD resource of the page, which applies the page permissions; delete asks for confirmation here.
    */
   useServerActions?: boolean;
@@ -96,16 +99,25 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const dataSetDescriptor =
         (context as { dataSetDescriptor?: typeof context.descriptor }).dataSetDescriptor
         ?? context.descriptor;
-      // Without server actions only the actions this client runs itself are offered.
+      // Without server actions only the actions this client runs itself are offered. With them, the ones of the page
+      // replace the entity's; a server without that endpoint (404) keeps the entity metadata.
+      const pageActions = options.useServerActions === false
+        ? null
+        : await loadPageActions(client, context.virtualPath);
       const viewMetadata = options.useServerActions === false
         ? { ...context.entityMetadata, actions: (context.entityMetadata.actions ?? []).filter(isLocalCrudAction) }
-        : context.entityMetadata;
+        : pageActions
+          ? { ...context.entityMetadata, actions: mergePageActions(context.entityMetadata.actions ?? [], pageActions) }
+          : context.entityMetadata;
       const crudView = new VueCrudView(
         context.descriptor,
         viewMetadata,
         context.formDescriptor,
         dataSetDescriptor,
       );
+      if (pageActions) {
+        crudView.pageActions = { page: context.virtualPath, ids: new Set(pageActions.map(action => action.id)) };
+      }
 
       // 3. CRUD resource API bound to the node's virtual path
       const api = client.crud(context.virtualPath);
@@ -174,7 +186,8 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const dispatchCtx = {
         client,
         api,
-        entityMetadata: options.useServerActions === false ? null : context.entityMetadata,
+        entityMetadata: options.useServerActions === false ? null : viewMetadata,
+        ...(pageActions ? { page: context.virtualPath } : {}),
         entityClass: context.entityClass,
         handlers: { confirm, showToast, prompt, showFormDialog },
       };
@@ -252,6 +265,16 @@ export function useCrudPage(options: UseCrudPageOptions) {
     /** Re-run full initialization (re-fetches metadata and first page) */
     reload,
   };
+}
+
+/** The actions of the page, or `null` when the server does not publish them (404). */
+async function loadPageActions(client: DynamiaClient, page: string): Promise<ActionMetadata[] | null> {
+  try {
+    return await client.actions.listPage(page);
+  } catch (e) {
+    if (e instanceof DynamiaApiError && e.status === 404) return null;
+    throw e;
+  }
 }
 
 function isLocalCrudAction(action: ActionMetadata): boolean {

@@ -37,6 +37,8 @@ import { useToast } from '../composables/useToast.js';
 import { useInput } from '../composables/useInput.js';
 import { useFormDialog } from '../composables/useFormDialog.js';
 import { runActionFlow } from '../actions/runActionFlow.js';
+import { reloadAfterPageAction } from '../actions/pageActions.js';
+import { VueCrudView } from '../views/VueCrudView.js';
 import { isDeleteCrudAction, isSaveCrudAction } from '../actions/crudActionUtils.js';
 
 const props = withDefaults(defineProps<{
@@ -83,6 +85,9 @@ function resolveRenderer(action: ActionMetadata): Component {
 async function handleTrigger(action: ActionMetadata, payload?: ActionTriggerPayload): Promise<void> {
   emit('action', action);
 
+  const crudView = props.view instanceof VueCrudView ? props.view : null;
+  // An action of the page runs against the page endpoint; one the application added keeps its own.
+  const page = crudView?.pageActions?.ids.has(action.id) ? crudView.pageActions.page : undefined;
   const request = buildRequest(action, payload?.request);
 
   try {
@@ -107,16 +112,21 @@ async function handleTrigger(action: ActionMetadata, payload?: ActionTriggerPayl
     }
 
     executing[action.id] = true;
+    if (page && crudView) crudView.errorMessage.value = null;
     const response = await runActionFlow(
       props.client,
       action,
       request,
       { confirm, showToast, prompt, showFormDialog },
       resolveEntityClassName(request),
+      page,
     );
+    if (page && crudView) await reloadAfterPageAction(crudView);
     emit('action-executed', action);
     emit('action-response', { action, request, response, local: false });
   } catch (error) {
+    // Show what the server answered (403, 404, 409, 422). Save and Delete report their own errors.
+    if (page && crudView) crudView.errorMessage.value = error instanceof Error ? error.message : String(error);
     emit('action-error', { action, request, error });
     throw error;
   } finally {

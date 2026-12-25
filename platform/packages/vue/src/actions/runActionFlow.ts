@@ -33,8 +33,9 @@ export function runActionFlow(
   request: ActionExecutionRequest,
   handlers: FlowStepHandlers,
   className: string | null = null,
+  page?: string,
 ): Promise<ActionExecutionResponse> {
-  return runFlow(client, action, request, toFlowHandlers(handlers), className);
+  return runFlow(client, action, request, toFlowHandlers(handlers), className, page ? { page } : {});
 }
 
 function toFlowHandlers(handlers: FlowStepHandlers): FlowHandlers {

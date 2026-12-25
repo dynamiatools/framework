@@ -304,6 +304,8 @@ const entityResponse: ActionExecutionResponse = await client.actions.executeEnti
 |--------|----------|----------|
 | `POST` | `/apps/api/metadata/actions/{action}` | `actions.executeGlobal(action, request)` |
 | `POST` | `/apps/api/metadata/entities/{className}/action/{action}` | `actions.executeEntity(className, action, request)` |
+| `GET` | `/apps/api/metadata/pages/actions?page={virtualPath}` | `actions.listPage(page)` |
+| `POST` | `/apps/api/metadata/pages/actions/{action}?page={virtualPath}` | `actions.executePage(page, action, request)` |
 
 ---
 

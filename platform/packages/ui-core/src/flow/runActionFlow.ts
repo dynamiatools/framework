@@ -157,6 +157,9 @@ type ExecuteFn = (request: ActionExecutionRequest) => Promise<ActionExecutionRes
  * - `CALL` runs `step.data.action` (through this same loop, so it may itself be a flow) and resumes the
  *   calling flow with the nested response (minus its `flow`) as the answer.
  *
+ * With `options.page` (virtual path of a CrudPage) the first call and every resume go to the page endpoint. A `CALL` step
+ * stays on the page only when it names the same entity class; a global or other class action uses its usual endpoint.
+ *
  * @experimental
  */
 export async function runActionFlow(
@@ -165,14 +168,17 @@ export async function runActionFlow(
   request: ActionExecutionRequest,
   handlers: FlowHandlers,
   className: string | null = null,
+  options: { page?: string } = {},
 ): Promise<ActionExecutionResponse> {
+  const { page } = options;
   return driveFlow(
-    req => client.actions.execute(action, req, { className }),
+    req => client.actions.execute(action, req, { className, ...(page ? { page } : {}) }),
     request,
     handlers,
     client,
     className ?? request.dataType ?? null,
     0,
+    page,
   );
 }
 
@@ -183,6 +189,7 @@ async function driveFlow(
   client: DynamiaClient,
   className: string | null,
   depth: number,
+  page?: string,
 ): Promise<ActionExecutionResponse> {
   let response = await execute(request);
 
@@ -199,7 +206,7 @@ async function driveFlow(
     }
 
     if (step.type === 'CALL') {
-      const nested = await runCallStep(step, handlers, client, className, depth);
+      const nested = await runCallStep(step, handlers, client, className, depth, page);
       if (nested.flow?.type === 'REDIRECT') {
         return nested; // the nested flow already navigated away — nothing left to resume
       }
@@ -273,6 +280,7 @@ async function runCallStep(
   client: DynamiaClient,
   className: string | null,
   depth: number,
+  page?: string,
 ): Promise<ActionExecutionResponse> {
   const { action: actionId, className: callClassName, ...payload } = (step.data ?? {}) as Record<string, unknown>;
   if (typeof actionId !== 'string' || !actionId) {
@@ -287,11 +295,14 @@ async function runCallStep(
     ...(Object.keys(payload).length > 0 ? { data: payload } : {}),
     ...(targetClass ? { dataType: targetClass } : {}),
   };
-  const execute: ExecuteFn = req => targetClass
-    ? client.actions.executeEntity(targetClass, actionId, req)
-    : client.actions.executeGlobal(actionId, req);
+  const nestedPage = targetClass && targetClass === className ? page : undefined;
+  const execute: ExecuteFn = req => nestedPage
+    ? client.actions.executePage(nestedPage, actionId, req)
+    : targetClass
+      ? client.actions.executeEntity(targetClass, actionId, req)
+      : client.actions.executeGlobal(actionId, req);
 
-  return driveFlow(execute, request, handlers, client, targetClass ?? className, depth + 1);
+  return driveFlow(execute, request, handlers, client, targetClass ?? className, depth + 1, nestedPage);
 }
 
 /**

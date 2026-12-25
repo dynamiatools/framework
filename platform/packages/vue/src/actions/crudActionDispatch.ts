@@ -18,6 +18,8 @@ export interface CrudActionDispatchContext {
   entityMetadata: EntityMetadata | null | undefined;
   /** Entity class name, passed as `dataType`/`className` to the action execution request. */
   entityClass: string | null;
+  /** Virtual path of the CrudPage when `entityMetadata.actions` come from the page: they run against its endpoint. */
+  page?: string;
   /** Feedback primitives {@link runActionFlow} needs to render CONFIRM/INPUT/DIALOG/... steps. */
   handlers: FlowStepHandlers;
 }
@@ -37,7 +39,7 @@ export async function dispatchCrudSave(
   const saveAction = ctx.entityMetadata?.actions?.find(isSaveCrudAction);
   if (saveAction) {
     const request: ActionExecutionRequest = { data, ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}) };
-    await runActionFlow(ctx.client, saveAction, request, ctx.handlers, ctx.entityClass);
+    await runActionFlow(ctx.client, saveAction, request, ctx.handlers, ctx.entityClass, ctx.page);
     return;
   }
 
@@ -58,7 +60,7 @@ export async function dispatchCrudDelete(
   const deleteAction = ctx.entityMetadata?.actions?.find(isDeleteCrudAction);
   if (deleteAction) {
     const request: ActionExecutionRequest = { dataId: String(id), ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}) };
-    await runActionFlow(ctx.client, deleteAction, request, ctx.handlers, ctx.entityClass);
+    await runActionFlow(ctx.client, deleteAction, request, ctx.handlers, ctx.entityClass, ctx.page);
     return;
   }
 

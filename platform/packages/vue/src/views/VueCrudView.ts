@@ -140,6 +140,12 @@ export class VueCrudView extends CrudView {
   /** Every record of the current search and filters, to export them; set by whoever loads the data */
   exportRows: (() => Promise<unknown[]>) | null = null;
 
+  /**
+   * Set when the server publishes the actions of this page: its virtual path and the ids of those actions, which run
+   * against the page endpoint.
+   */
+  pageActions: { page: string; ids: Set<string> } | null = null;
+
   /** What the server answered to the last save */
   lastSaved: unknown = null;
 
