@@ -111,6 +111,7 @@ export interface FlowHandlers {
    */
   pickEntity?: (options: {
     title?: string;
+    message?: string;
     search: (query: string) => Promise<FlowChoiceOption[]>;
   }) => Promise<string[] | null>;
 }
@@ -359,6 +360,7 @@ async function renderFlowStep(
         }
         return (await handlers.pickEntity({
           ...(step.title ? { title: step.title } : {}),
+          ...(step.message ? { message: step.message } : {}),
           search: query => client.lookups.search(lookup, query),
         })) ?? [];
       }

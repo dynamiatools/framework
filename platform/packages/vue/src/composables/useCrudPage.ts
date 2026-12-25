@@ -13,6 +13,7 @@ import { useConfirm } from './useConfirm.js';
 import { useToast } from './useToast.js';
 import { useInput } from './useInput.js';
 import { useFormDialog } from './useFormDialog.js';
+import { useChoice } from './useChoice.js';
 import { isCreateCrudAction, isDeleteCrudAction, isEditCrudAction } from '../actions/crudActionUtils.js';
 import { dispatchCrudDelete, dispatchCrudSave } from '../actions/crudActionDispatch.js';
 import { mergePageActions } from '../actions/pageActions.js';
@@ -74,6 +75,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
   const { show: showToast } = useToast();
   const { prompt } = useInput();
   const { showForm: showFormDialog } = useFormDialog();
+  const { choose, pickEntity } = useChoice();
 
   const { labels } = useCrudOptions();
   const loading: Ref<boolean> = ref(false);
@@ -189,7 +191,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
         entityMetadata: options.useServerActions === false ? null : viewMetadata,
         ...(pageActions ? { page: context.virtualPath } : {}),
         entityClass: context.entityClass,
-        handlers: { confirm, showToast, prompt, showFormDialog },
+        handlers: { confirm, showToast, prompt, showFormDialog, choose, pickEntity },
       };
       crudView.setSaver(async (mode, data) => {
         crudView.errorMessage.value = null;

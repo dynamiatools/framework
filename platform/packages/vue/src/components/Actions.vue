@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive } from 'vue';
+import { nextTick, reactive } from 'vue';
 import type { Component } from 'vue';
 import type {
   ActionExecutionRequest,
@@ -36,6 +36,7 @@ import { useConfirm } from '../composables/useConfirm.js';
 import { useToast } from '../composables/useToast.js';
 import { useInput } from '../composables/useInput.js';
 import { useFormDialog } from '../composables/useFormDialog.js';
+import { useChoice } from '../composables/useChoice.js';
 import { runActionFlow } from '../actions/runActionFlow.js';
 import { reloadAfterPageAction } from '../actions/pageActions.js';
 import { VueCrudView } from '../views/VueCrudView.js';
@@ -75,6 +76,7 @@ const { confirm } = useConfirm();
 const { show: showToast } = useToast();
 const { prompt } = useInput();
 const { showForm: showFormDialog } = useFormDialog();
+const { choose, pickEntity } = useChoice();
 
 function resolveRenderer(action: ActionMetadata): Component {
   // A client action names its own renderer: the server one is a Java class name that tells nothing (DelegateActionRender).
@@ -89,6 +91,9 @@ async function handleTrigger(action: ActionMetadata, payload?: ActionTriggerPayl
   // An action of the page runs against the page endpoint; one the application added keeps its own.
   const page = crudView?.pageActions?.ids.has(action.id) ? crudView.pageActions.page : undefined;
   const request = buildRequest(action, payload?.request);
+  // The button is disabled while the action runs, so the browser drops its focus.
+  const trigger = document.activeElement as HTMLElement | null;
+  let refresh = false;
 
   try {
     // 1. Registered client actions (highest priority — can override any action)
@@ -117,11 +122,12 @@ async function handleTrigger(action: ActionMetadata, payload?: ActionTriggerPayl
       props.client,
       action,
       request,
-      { confirm, showToast, prompt, showFormDialog },
+      { confirm, showToast, prompt, showFormDialog, choose, pickEntity, refresh: () => { refresh = true; } },
       resolveEntityClassName(request),
       page,
     );
-    if (page && crudView) await reloadAfterPageAction(crudView);
+    // One reload, whether the page asks for it, the action does (`params.refresh`) or both.
+    if (crudView && (page || refresh)) await reloadAfterPageAction(crudView);
     emit('action-executed', action);
     emit('action-response', { action, request, response, local: false });
   } catch (error) {
@@ -131,6 +137,8 @@ async function handleTrigger(action: ActionMetadata, payload?: ActionTriggerPayl
     throw error;
   } finally {
     executing[action.id] = false;
+    await nextTick();
+    if (document.activeElement === document.body && trigger?.isConnected) trigger.focus();
   }
 }
 

@@ -19,6 +19,7 @@ import type ConfirmHostComponent from './components/ConfirmHost.vue';
 import type ToastHostComponent from './components/ToastHost.vue';
 import type PromptHostComponent from './components/PromptHost.vue';
 import type FormDialogHostComponent from './components/FormDialogHost.vue';
+import type ChoiceHostComponent from './components/ChoiceHost.vue';
 
 declare module 'vue' {
   export interface GlobalComponents {
@@ -39,6 +40,7 @@ declare module 'vue' {
     DynamiaToastHost: typeof ToastHostComponent;
     DynamiaPromptHost: typeof PromptHostComponent;
     DynamiaFormDialogHost: typeof FormDialogHostComponent;
+    DynamiaChoiceHost: typeof ChoiceHostComponent;
   }
 }
 

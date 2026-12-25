@@ -2,7 +2,7 @@
 <template>
   <Teleport to="body">
     <div class="dynamia-dialog-backdrop" @click="handleBackdropClick">
-      <div :class="['dynamia-dialog', panelClass]" :style="panelStyle" role="dialog" aria-modal="true" @click.stop>
+      <div :class="['dynamia-dialog', panelClass]" :style="panelStyle" role="dialog" aria-modal="true" :aria-label="ariaLabel || title || undefined" @click.stop>
         <div v-if="title || closable" class="dynamia-dialog-header">
           <span v-if="title" class="dynamia-dialog-title">{{ title }}</span>
           <button
@@ -30,6 +30,8 @@
 const props = withDefaults(defineProps<{
   /** Optional heading shown in the dialog header. */
   title?: string;
+  /** Accessible name of the dialog. Defaults to the title. */
+  ariaLabel?: string;
   /** Whether the close (×) button is shown and the backdrop click closes the dialog. Defaults to `true`. */
   closable?: boolean;
   /**
