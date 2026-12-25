@@ -99,6 +99,13 @@ export interface EntityMetadata extends BasicMetadata {
     viewsEndpoint?: string;
 }
 
+/** A provider a picker field offers, see `MetadataApi.findProviders`. */
+export interface ProviderOption {
+    id: string;
+    name: string;
+    icon?: string | null;
+}
+
 /**
  * Mirrors `tools.dynamia.domain.EntityReference`, a lightweight reference to an entity instance used in action parameters and elsewhere.
  *

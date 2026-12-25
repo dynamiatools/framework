@@ -79,6 +79,8 @@ export { resolveIconClass } from './utils/icons.js';
 export { getPath, setPath } from './utils/paths.js';
 export { childChanges, isChildCollectionField } from './utils/childCollections.js';
 export type { ChildChanges } from './utils/childCollections.js';
+export { splitValues, joinValues, toFieldOptions, withSelected } from './utils/multiValue.js';
+export type { FieldOption } from './utils/multiValue.js';
 export { requiredValidator, constraintValidator, builtinValidators } from './utils/validators.js';
 
 // ── Page resolvers ────────────────────────────────────────────────────────────

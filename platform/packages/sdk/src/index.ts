@@ -26,6 +26,7 @@ export type {
     ApplicationMetadataEntities,
     EntityMetadata,
     EntityReference,
+    ProviderOption,
     ApplicationMetadataActions,
     ActionType,
     ActionMetadata,
