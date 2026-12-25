@@ -19,6 +19,9 @@ package tools.dynamia.web.navigation;
 import tools.dynamia.domain.util.QueryBuilder;
 import tools.dynamia.domain.query.QueryParameters;
 import tools.dynamia.navigation.NavigationNotAllowedException;
+import tools.dynamia.domain.ValidationError;
+import tools.dynamia.domain.util.DomainUtils;
+import java.util.Collection;
 import tools.dynamia.integration.Containers;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletRequest;
@@ -210,6 +213,23 @@ public class RestNavigationContext {
     public boolean isOperationAllowed(Page page, RestNavigationAuthorizer.Operation operation) {
         var authorizers = Containers.get().findObjects(RestNavigationAuthorizer.class);
         return authorizers == null || authorizers.stream().allMatch(a -> a.isAllowed(page, operation));
+    }
+
+    /**
+     * Fails when a {@link RestNavigationAuthorizer} denies pointing to the value: an entity, or a collection of them.
+     * Any other value is accepted.
+     *
+     * @throws ValidationError if a reference is denied
+     */
+    void verifyReference(Page page, Object value) {
+        if (value instanceof Collection<?> values) {
+            values.forEach(item -> verifyReference(page, item));
+        } else if (value != null && DomainUtils.isEntity(value.getClass())) {
+            var authorizers = Containers.get().findObjects(RestNavigationAuthorizer.class);
+            if (authorizers != null && !authorizers.stream().allMatch(a -> a.isReferenceAllowed(page, value))) {
+                throw new ValidationError("Invalid reference");
+            }
+        }
     }
 
     /**

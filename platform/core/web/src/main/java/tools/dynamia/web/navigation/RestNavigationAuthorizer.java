@@ -13,4 +13,12 @@ public interface RestNavigationAuthorizer {
     enum Operation {CREATE, UPDATE, DELETE}
 
     boolean isAllowed(Page page, Operation operation);
+
+    /**
+     * Whether a record written through the page may point to `reference`, an entity the client chose by its id. An
+     * application with several tenants denies the references of another tenant.
+     */
+    default boolean isReferenceAllowed(Page page, Object reference) {
+        return true;
+    }
 }

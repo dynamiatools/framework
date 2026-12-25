@@ -24,9 +24,19 @@
         />
         <template v-if="toolbarRowActions && view.showDataSet.value && view.tableView">
           <!-- The actions of the selected row; a disabled fieldset disables its buttons -->
-          <fieldset v-if="!readOnly" class="dynamia-crud-selection" :disabled="!selected">
+          <fieldset class="dynamia-crud-selection" :disabled="!selected">
             <button
-              v-if="!hasEditAction"
+              v-if="viewAndExport"
+              type="button"
+              class="dynamia-row-action-view"
+              :title="labels.view"
+              :aria-label="labels.view"
+              @click="openView(selected)"
+            >
+              <i class="dynamia-action-icon fa fa-eye" aria-hidden="true" />
+            </button>
+            <button
+              v-if="!readOnly && operations.update && !hasEditAction"
               type="button"
               class="dynamia-row-action-edit"
               :title="labels.edit ?? 'Edit'"
@@ -47,7 +57,18 @@
               @action-response="emit('action-response', $event)"
               @action-error="emit('action-error', $event)"
             />
+            <!-- What the application adds for the selected record -->
+            <slot name="selection-actions" :row="selected" />
           </fieldset>
+          <button
+            v-if="viewAndExport && view.exportRows"
+            type="button"
+            class="dynamia-crud-export"
+            :disabled="exporting"
+            @click="exportList"
+          >
+            {{ labels.export }}
+          </button>
           <input
             type="search"
             class="dynamia-crud-search"
@@ -135,7 +156,7 @@
       :read-only="formReadOnly"
       :saving="view.isLoading.value"
       @submit="handleSave"
-      @cancel="view.cancelEdit()"
+      @cancel="closeForm"
     >
       <template v-if="formShortcuts" #actions>
         <template v-if="!formReadOnly">
@@ -143,7 +164,7 @@
           <button type="button" :disabled="view.isLoading.value" @click="saveAnd('edit')">{{ labels.saveAndEdit }}</button>
           <button v-if="canCreate" type="button" :disabled="view.isLoading.value" @click="saveAnd('new')">{{ labels.saveAndNew }}</button>
         </template>
-        <button type="button" @click="view.cancelEdit()">{{ labels.cancel }}</button>
+        <button type="button" @click="closeForm">{{ labels.cancel }}</button>
       </template>
     </Form>
 
@@ -154,7 +175,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { cellValue } from './cellValue.js';
+import { downloadText, toCsv } from './csv.js';
 import type { ActionMetadata, DynamiaClient } from '@dynamia-tools/sdk';
 import { ClientActionRegistry, type ActionExecutionErrorEvent, type ActionExecutionEvent, type TreeNode } from '@dynamia-tools/ui-core';
 import type { VueCrudView } from '../views/VueCrudView.js';
@@ -220,14 +243,14 @@ const resolvedActions = computed(() => {
  * row, so it goes to the row menu. The rest stay in the toolbar: the ones that need no row (`New`, the search box and
  * the filters, which draw themselves with a renderer) and the ones that are not crud actions.
  */
-const { labels, toolbarRowActions, formShortcuts } = useCrudOptions();
+const { labels, toolbarRowActions, formShortcuts, viewAndExport } = useCrudOptions();
 const selected = computed(() => {
   const row = props.view.tableView?.selectedItem.value;
   // A row of a previous page or search is no longer selected
   return row && props.view.tableView?.rows.value.includes(row) ? row : null;
 });
 const formTitle = computed(() => {
-  const verb = props.view.mode.value === 'create' ? labels.createTitle : labels.editTitle;
+  const verb = viewing.value ? labels.view : props.view.mode.value === 'create' ? labels.createTitle : labels.editTitle;
   return `${verb} ${props.view.entityMetadata?.name ?? ''}`.trim();
 });
 
@@ -263,15 +286,46 @@ const toolbarActions = computed(() => resolvedActions.value.filter(
 // What the page forbids is not offered. A record that cannot be updated still opens, to be seen.
 const operations = computed(() => props.view.operations?.value ?? { create: true, update: true, delete: true });
 const canCreate = computed(() => !props.readOnly && operations.value.create);
-const formReadOnly = computed(() => props.readOnly
+const viewing = ref(false);
+const formReadOnly = computed(() => props.readOnly || viewing.value
   || (props.view.mode.value === 'create' ? !operations.value.create : !operations.value.update));
 const hasCreateAction = computed(() => resolvedActions.value.some(action => isCreateCrudAction(action)));
 const hasEditAction = computed(() => rowActions.value.some(action => isEditCrudAction(action)));
 
 // A list with nothing to show of one record (a history without form) does not open an empty one.
 function openRow(row: unknown) {
+  viewing.value = false;
   if (!props.readOnly && (operations.value.update || props.view.formView.descriptor.fields.length > 0)) {
     props.view.startEdit(row);
+  }
+}
+
+function openView(row: unknown) {
+  viewing.value = true;
+  props.view.startEdit(row);
+}
+
+function closeForm() {
+  viewing.value = false;
+  props.view.cancelEdit();
+}
+
+const exporting = ref(false);
+async function exportList() {
+  const table = props.view.tableView;
+  if (!table || !props.view.exportRows) return;
+  exporting.value = true;
+  try {
+    const columns = table.getResolvedColumns().filter(column => column.resolvedVisible);
+    const rows = await props.view.exportRows();
+    downloadText(
+      `${props.view.entityMetadata?.name ?? 'export'}.csv`,
+      toCsv(columns.map(column => column.resolvedLabel), rows.map(row => columns.map(column => cellValue(row, column)))),
+    );
+  } catch (e) {
+    props.view.errorMessage.value = String(e);
+  } finally {
+    exporting.value = false;
   }
 }
 

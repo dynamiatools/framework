@@ -29,7 +29,11 @@
       @action-executed="emit('action-executed', $event)"
       @action-response="emit('action-response', $event)"
       @action-error="emit('action-error', $event)"
-    />
+    >
+      <template v-if="$slots['selection-actions']" #selection-actions="{ row }">
+        <slot name="selection-actions" :row="row" />
+      </template>
+    </Crud>
   </div>
 </template>
 

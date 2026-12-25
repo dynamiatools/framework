@@ -90,6 +90,8 @@ export class FieldResolver {
     // default (read-only display of the already-loaded reference, works with zero extra config).
     // Collections of entities (many-to-many) are picked as a list of references.
     // A reference kept by id (`sellerId`) travels as {id, name}: pick it instead of typing the id
+    // A stored file is uploaded, not searched: the application draws it (no component of this library stores files)
+    if (String(field.fieldClass ?? '').endsWith('.EntityFile')) return 'entityfile' as FieldComponent;
     if ((field as { reference?: boolean }).reference && params['entityAlias']) return FieldComponent.EntityRefPicker;
 
     if (field.entity && field.collection) {

@@ -96,10 +96,12 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
                     }
                     if (info.isCollection()) {
                         JsonViewDescriptorDeserializer.applyCollectionPatch(entity, info, entry.getValue());
+                        ctx.verifyReference(page, ObjectOperations.invokeGetMethod(entity, info));
                         return;
                     }
                     var format = field.getParams().get("format");
                     Object fieldValue = JsonViewDescriptorDeserializer.getNodeValue(info, entry.getValue(), format != null ? format.toString() : null);
+                    ctx.verifyReference(page, fieldValue);
                     ObjectOperations.invokeSetMethod(entity, info, fieldValue);
                 }
             });

@@ -4,7 +4,8 @@
     <div v-if="view.isLoading.value" class="dynamia-form-loading">
       <slot name="loading"><span>Loading...</span></slot>
     </div>
-    <template v-else-if="view.layout.value">
+    <!-- A disabled fieldset also locks the controls that have no read-only state (select, checkbox) -->
+    <fieldset v-else-if="view.layout.value" style="display: contents" :disabled="readOnly">
       <div
           v-for="(group, groupIdx) in view.layout.value.groups"
           :key="groupIdx"
@@ -41,6 +42,7 @@
               <Field
                   :field="field"
                   :view="view"
+                  :read-only="readOnly ?? false"
                   :model-value="view.getFieldValue(field.name)"
                   @update:model-value="val => view.setFieldValue(field.name, val)"
               />
@@ -51,7 +53,7 @@
           </div>
         </div>
       </div>
-    </template>
+    </fieldset>
     <div class="dynamia-form-actions">
       <slot name="actions">
         <button type="submit" :disabled="saving || view.isLoading.value">{{ labels.save }}</button>

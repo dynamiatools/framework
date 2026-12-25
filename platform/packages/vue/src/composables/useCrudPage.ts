@@ -5,7 +5,7 @@ import { ref, shallowRef, onMounted } from 'vue';
 import type { Ref } from 'vue';
 import type { ActionMetadata, NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
 import type { TreeNode } from '@dynamia-tools/ui-core';
-import { CrudPageResolver } from '@dynamia-tools/ui-core';
+import { ClientActionRegistry, CrudPageResolver } from '@dynamia-tools/ui-core';
 import { VueCrudView } from '../views/VueCrudView.js';
 import { confirmManager } from '@dynamia-tools/ui-core';
 import { useConfirm } from './useConfirm.js';
@@ -15,6 +15,10 @@ import { useFormDialog } from './useFormDialog.js';
 import { isCreateCrudAction, isDeleteCrudAction, isEditCrudAction } from '../actions/crudActionUtils.js';
 import { dispatchCrudDelete, dispatchCrudSave } from '../actions/crudActionDispatch.js';
 import { toQuerySpec, toRestQuery } from '../actions/crudQuery.js';
+
+// An export reads at most 20 000 records
+const EXPORT_PAGE_SIZE = 200;
+const EXPORT_MAX_PAGES = 100;
 
 /** Options for the {@link useCrudPage} composable */
 export interface UseCrudPageOptions {
@@ -128,7 +132,18 @@ export function useCrudPage(options: UseCrudPageOptions) {
       };
 
       if (crudView.tableView) {
+        let lastParams: Record<string, unknown> = {};
+        crudView.exportRows = async () => {
+          const rows: unknown[] = [];
+          for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
+            const result = await loadList({ ...lastParams, page, size: EXPORT_PAGE_SIZE });
+            rows.push(...result.content);
+            if (page >= result.totalPages) break;
+          }
+          return rows;
+        };
         crudView.tableView.setLoader(async (params) => {
+          lastParams = params;
           const result = await loadList(params);
           return {
             rows: result.content,
@@ -241,7 +256,8 @@ export function useCrudPage(options: UseCrudPageOptions) {
 
 function isLocalCrudAction(action: ActionMetadata): boolean {
   return isCreateCrudAction(action) || isEditCrudAction(action) || isDeleteCrudAction(action)
-    || action.renderer === 'find' || action.renderer === 'filters';
+    || action.renderer === 'find' || action.renderer === 'filters'
+    || ClientActionRegistry.resolve(action)?.renderer === 'filters';
 }
 
 /** A validation error of the server (422) names the property: show its message under that field. */

@@ -19,6 +19,9 @@ export interface CrudLabels {
   more?: string | undefined;
   search: string;
   /** Buttons of the delete confirmation */
+  /** See a record without editing it, and export the list */
+  view: string;
+  export: string;
   yes: string;
   no: string;
   /** Titles of the form, followed by the entity name */
@@ -39,6 +42,8 @@ export interface CrudOptions {
   toolbarRowActions?: boolean;
   /** Titles the form and adds "Save and edit" and "Save and new" to it */
   formShortcuts?: boolean;
+  /** Offer to see a record without editing it, and to export the list as CSV */
+  viewAndExport?: boolean;
 }
 
 const DEFAULT_LABELS: CrudLabels = {
@@ -53,6 +58,8 @@ const DEFAULT_LABELS: CrudLabels = {
   nextPage: 'Next page',
   pageSize: 'Rows per page',
   search: 'Search...',
+  view: 'View',
+  export: 'Export',
   yes: 'Yes',
   no: 'No',
   createTitle: 'New',
@@ -68,12 +75,13 @@ export function provideCrudOptions(options: CrudOptions): void {
   provide(CRUD_OPTIONS, options);
 }
 
-export function useCrudOptions(): { labels: CrudLabels; pageSizes: number[]; toolbarRowActions: boolean; formShortcuts: boolean } {
+export function useCrudOptions(): { labels: CrudLabels; pageSizes: number[]; toolbarRowActions: boolean; formShortcuts: boolean; viewAndExport: boolean } {
   const options = inject(CRUD_OPTIONS, {});
   return {
     labels: { ...DEFAULT_LABELS, ...options.labels },
     pageSizes: options.pageSizes ?? [],
     toolbarRowActions: options.toolbarRowActions ?? false,
     formShortcuts: options.formShortcuts ?? false,
+    viewAndExport: options.viewAndExport ?? false,
   };
 }

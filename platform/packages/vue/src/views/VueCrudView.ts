@@ -137,6 +137,9 @@ export class VueCrudView extends CrudView {
   /** Values a new record starts with */
   defaults: Record<string, unknown> = {};
 
+  /** Every record of the current search and filters, to export them; set by whoever loads the data */
+  exportRows: (() => Promise<unknown[]>) | null = null;
+
   /** What the server answered to the last save */
   lastSaved: unknown = null;
 
