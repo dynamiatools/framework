@@ -16,6 +16,7 @@
  */
 package tools.dynamia.web.navigation;
 
+import java.util.function.Consumer;
 import tools.dynamia.viewers.JsonViewDescriptorSerializer;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -83,33 +84,43 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
 
         ViewDescriptor descriptor = RestNavigationContext.getJsonFormDescriptor(entityClass, true);
         try {
-            JsonNode node = StringPojoParser.createJsonMapper().readTree(jsonData);
-            node.properties().forEach(entry -> {
-                if (JsonViewDescriptorDeserializer.applyEmbedded(descriptor, entity, entry.getKey(), entry.getValue())) {
-                    return;
-                }
-                Field field = descriptor.getField(entry.getKey());
-                if (field != null && !JsonViewDescriptorDeserializer.isTenantField(field.getName()) && !keepsSecret(field, entry.getValue())) {
-                    var info = field.getPropertyInfo();
-                    if (info == null) {
-                        return; // a virtual field of the form, with no property to write
-                    }
-                    if (info.isCollection()) {
-                        JsonViewDescriptorDeserializer.applyCollectionPatch(entity, info, entry.getValue());
-                        ctx.verifyReference(page, ObjectOperations.invokeGetMethod(entity, info));
-                        return;
-                    }
-                    var format = field.getParams().get("format");
-                    Object fieldValue = JsonViewDescriptorDeserializer.getNodeValue(info, entry.getValue(), format != null ? format.toString() : null);
-                    ctx.verifyReference(page, fieldValue);
-                    ObjectOperations.invokeSetMethod(entity, info, fieldValue);
-                }
-            });
+            applyPatch(descriptor, entity, jsonData, value -> ctx.verifyReference(page, value));
         } catch (JacksonException e) {
             log("Error updating entity", e);
         }
         return RestNavigationContext.buildJsonResponse(descriptor, ctx.getCrudService().update(entity), "Updated Successfully");
     }
+    /**
+     * Writes on `entity` the fields of the JSON object that `descriptor` lists, converted to the type of each property.
+     * Fields of the tenant, and secrets sent blank, are left as they are.
+     *
+     * @param verifyReference receives every entity the JSON points to, and fails to deny it
+     */
+    public static void applyPatch(ViewDescriptor descriptor, Object entity, String jsonData, Consumer<Object> verifyReference) {
+        JsonNode node = StringPojoParser.createJsonMapper().readTree(jsonData);
+        node.properties().forEach(entry -> {
+            if (JsonViewDescriptorDeserializer.applyEmbedded(descriptor, entity, entry.getKey(), entry.getValue())) {
+                return;
+            }
+            Field field = descriptor.getField(entry.getKey());
+            if (field != null && !JsonViewDescriptorDeserializer.isTenantField(field.getName()) && !keepsSecret(field, entry.getValue())) {
+                var info = field.getPropertyInfo();
+                if (info == null) {
+                    return; // a virtual field of the form, with no property to write
+                }
+                if (info.isCollection()) {
+                    JsonViewDescriptorDeserializer.applyCollectionPatch(entity, info, entry.getValue());
+                    verifyReference.accept(ObjectOperations.invokeGetMethod(entity, info));
+                    return;
+                }
+                var format = field.getParams().get("format");
+                Object fieldValue = JsonViewDescriptorDeserializer.getNodeValue(info, entry.getValue(), format != null ? format.toString() : null);
+                verifyReference.accept(fieldValue);
+                ObjectOperations.invokeSetMethod(entity, info, fieldValue);
+            }
+        });
+    }
+
     /**
      * A write-only field is never sent to the client, so a blank value in the patch means "not changed".
      */

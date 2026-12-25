@@ -29,6 +29,7 @@ import tools.dynamia.viewers.FieldCustomizer;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Gives the form fields what a client rendered outside ZK (the Vue UI) needs and that only the ZK customizers
@@ -125,9 +126,9 @@ public class ApiFieldCustomizer implements FieldCustomizer, Loggable {
     }
 
     private static String[] searchFields(Class<?> entityClass) {
-        return SEARCH_PROPERTIES.stream()
-                .filter(name -> ObjectOperations.getPropertyInfo(entityClass, name) != null)
-                .limit(1)
+        // A record that has a code is also found by it, besides its name
+        return Stream.concat(Stream.of("codigo").filter(name -> ObjectOperations.getPropertyInfo(entityClass, name) != null),
+                        SEARCH_PROPERTIES.stream().filter(name -> ObjectOperations.getPropertyInfo(entityClass, name) != null).limit(1))
                 .toArray(String[]::new);
     }
 }

@@ -221,7 +221,7 @@ public class RestNavigationContext {
      *
      * @throws ValidationError if a reference is denied
      */
-    void verifyReference(Page page, Object value) {
+    public void verifyReference(Page page, Object value) {
         if (value instanceof Collection<?> values) {
             values.forEach(item -> verifyReference(page, item));
         } else if (value != null && DomainUtils.isEntity(value.getClass())) {
