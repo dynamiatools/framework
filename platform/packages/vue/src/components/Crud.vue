@@ -285,7 +285,8 @@ const menuActions = computed(() => rowActions.value.filter(action => action.menu
   && (operations.value.update || !isEditCrudAction(action))));
 // Save and Cancel are the form's own buttons, so they are not repeated in the toolbar.
 const toolbarActions = computed(() => resolvedActions.value.filter(
-  action => !isRowAction(action) && !isSaveCrudAction(action) && !isCancelCrudAction(action)
+  // one the server does not offer in the menu of a row is not of a row: without the toolbar it could not be reached
+  action => (!isRowAction(action) || action.menuSupported === false) && !isSaveCrudAction(action) && !isCancelCrudAction(action)
     && (canCreate.value || !isCreateCrudAction(action)),
 ));
 // What the page forbids is not offered. A record that cannot be updated still opens, to be seen.

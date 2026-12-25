@@ -62,6 +62,11 @@ export class VueFormView extends FormView {
     }
   }
 
+  /** What is saved is what the form shows, however the values got there (the defaults of a new record set them directly) */
+  override getValue(): Record<string, unknown> {
+    return { ...this.values.value };
+  }
+
   /** Reads the reactive values, so the form repaints when they change */
   override getFieldValue(field: string): unknown {
     return getPath(this.values.value, field);

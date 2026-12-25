@@ -167,7 +167,9 @@ public class PageActionsController {
     private static HeadlessRecords records(RestNavigationContext context, CrudPage page) {
         return RemoteActionRecords.records((entityClass, id) -> findInScope(context, page, id),
                 value -> context.verifyReference(page, value),
-                new RestChildAccess(value -> context.verifyReference(page, value)));
+                new RestChildAccess(value -> context.verifyReference(page, value)),
+                newRecord -> context.isOperationAllowed(page, newRecord
+                        ? RestNavigationAuthorizer.Operation.CREATE : RestNavigationAuthorizer.Operation.UPDATE));
     }
 
     private static Object findInScope(RestNavigationContext context, CrudPage page, Object id) {

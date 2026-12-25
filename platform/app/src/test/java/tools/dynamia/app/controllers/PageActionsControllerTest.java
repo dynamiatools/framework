@@ -304,6 +304,8 @@ class PageActionsControllerTest {
 
     @Test
     void aStateTheActionDoesNotApplyToIsAConflict() throws Exception {
+        // an action of a row (menuSupported) is not one of the toolbar: it needs its record
+        Containers.get().findObject(AskAction.class).setMenuSupported(true);
         assertStatus(409, ASK, PAGE_A, "{}");
     }
 

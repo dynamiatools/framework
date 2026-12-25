@@ -250,7 +250,8 @@ public class ApplicationMetadataController {
         var context = new RestNavigationContext(null, null);
         // no page: child collections stay read only here
         var records = RemoteActionRecords.records(ApplicationMetadataController::findReferable,
-                value -> context.verifyReference(null, value), null);
+                value -> context.verifyReference(null, value), null,
+                newRecord -> false); // no page to grant CREATE or UPDATE: what the client typed is not written
         var inspection = RemoteActionRecords.inspect(action, request);
         inspection.ids().forEach(id -> findReferable(entityClass, id));
         RemoteActionRecords.verifyReferences(entityClass, records, inspection.data());
@@ -332,8 +333,9 @@ public class ApplicationMetadataController {
      * database: an entity id present anywhere the client is expected to carry one ({@code dataId}, a
      * {@code data.id}, a non-empty {@code data.ids}, or a raw list body) means "this request targets an
      * existing entity" — allowed when the action declares {@code READ}, {@code UPDATE}, or {@code DELETE}
-     * applicable; no id means "this request targets a new entity" — allowed only when {@code CREATE} is
-     * declared applicable. This only distinguishes "existing" from "new", not the finer READ/UPDATE/DELETE
+     * applicable; no id means "this request targets a new entity" — allowed when {@code CREATE} is
+     * declared applicable, or for an action of no row ({@code menuSupported} false) applicable to {@code READ}, which
+     * runs with no record. This only distinguishes "existing" from "new", not the finer READ/UPDATE/DELETE
      * distinction a specific action may still need to enforce itself (as {@code SaveSupport} already does
      * for CREATE vs UPDATE) — see {@code docs/design/SERVER_DRIVEN_ACTION_FLOWS.md} §7.6 point 2.
      * <p>
@@ -357,7 +359,9 @@ public class ApplicationMetadataController {
                     || CrudState.isApplicable(CrudState.UPDATE, applicableStates)
                     || CrudState.isApplicable(CrudState.DELETE, applicableStates);
         }
-        return CrudState.isApplicable(CrudState.CREATE, applicableStates);
+        // without a record: a new one, or a toolbar action (of no row) that reads
+        return CrudState.isApplicable(CrudState.CREATE, applicableStates)
+                || !crudRemoteAction.isMenuSupported() && CrudState.isApplicable(CrudState.READ, applicableStates);
     }
 
     static boolean hasEntityId(ActionExecutionRequest request) {

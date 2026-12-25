@@ -8,6 +8,7 @@ import tools.dynamia.actions.HeadlessCapable;
 import tools.dynamia.actions.RunsOn;
 import tools.dynamia.actions.replay.ReplayExecutor;
 import tools.dynamia.actions.replay.ReplaySession;
+import tools.dynamia.actions.replay.ReplayTransactions;
 import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.StringPojoParser;
 import tools.dynamia.crud.AbstractCrudRemoteAction;
@@ -25,6 +26,7 @@ import tools.dynamia.viewers.JsonView;
 import tools.dynamia.viewers.ViewDescriptor;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.util.function.Supplier;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -101,7 +103,8 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
         var controller = new HeadlessCrudController(entityClass, crudService);
         var view = new HeadlessCrudView(controller, state);
         List<Object> many = entitiesOf(request, entityClass, crudService);
-        Object entity = many.isEmpty() ? entityOf(request, entityClass, controller) : many.get(0);
+        Object entity = !many.isEmpty() ? many.get(0)
+                : runsWithoutRecord(request) ? null : entityOf(request, entityClass, controller);
         if (many.size() > 1) {
             controller.setSelection(many);
         }
@@ -183,6 +186,9 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
 
     /** An action that applies to existing records works on the one in {@code dataId}; one that saves, on the {@code data} map. */
     private CrudState stateOf(ActionExecutionRequest request) {
+        if (runsWithoutRecord(request)) {
+            return CrudState.READ;
+        }
         var states = getApplicableStates();
         boolean bulk = request.getData() instanceof Map<?, ?> m && m.get("ids") instanceof List<?>
                 || request.getData() instanceof List<?>;
@@ -215,6 +221,60 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
         return values;
     }
 
+    /**
+     * The record of a {@code data} object. What the client typed is written on it only for an action that may change it and
+     * a user allowed to, and then on an instance outside the transaction of the pass: nothing of it reaches the database
+     * unless the action saves it. Otherwise the action gets the stored record, or a blank new one.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Object fromData(Class entityClass, Map<String, Object> map, HeadlessCrudController<?> controller) {
+        CrudService crudService = controller.getCrudService();
+        CrudRuleSet rules = controller.rules();
+        Object id = map.get("id");
+        boolean readOnly = isReadOnlyAction();
+        boolean typed = !readOnly && (id == null || map.keySet().stream().anyMatch(key -> !"id".equals(key)));
+        boolean write = typed && records.canWrite(id == null);
+        var transactions = ReplayTransactions.current();
+
+        Supplier<Object> load = () -> id != null ? records.find(entityClass, id, crudService)
+                : ObjectOperations.newInstance(entityClass);
+        Object entity = write ? transactions.runOutside(load) : load.get();
+        if (entity == null) {
+            throw new IllegalArgumentException(entityClass.getSimpleName() + " with id " + id + " not found");
+        }
+        if (!rules.isEmpty()) {
+            if (id == null) {
+                rules.onNew(entity);
+            } else if (write) { // with nothing written there is no edit to refuse: a delete has its own rule
+                controller.checkEdit(entity);
+            }
+        }
+        if (typed) {
+            var descriptor = SaveSupport.jsonFormDescriptor(entityClass);
+            var values = takeChildren(entityClass, descriptor, map, controller);
+            if (!write && controller.hasUnsavedChildren()) {
+                throw new ValidationError("Saving child records needs permission to edit the record");
+            }
+            // values that are not written go to a throwaway record, so a refused reference still fails
+            Object target = write ? entity : ObjectOperations.newInstance(entityClass);
+            transactions.runOutside(() -> {
+                records.patch(target, descriptor, values);
+                return null;
+            });
+        }
+        return entity;
+    }
+
+    /** A toolbar action, one of no row, that reads and got no record: it runs with none, as ZK does with nothing selected. */
+    private boolean runsWithoutRecord(ActionExecutionRequest request) {
+        if (delegate.isMenuSupported() || !CrudState.isApplicable(CrudState.READ, getApplicableStates())
+                || (request.getDataId() != null && !request.getDataId().isBlank())) {
+            return false;
+        }
+        return request.getData() == null || request.getData() instanceof Map<?, ?> map && map.get("id") == null
+                && !CrudState.isApplicable(CrudState.CREATE, getApplicableStates());
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Object entityOf(ActionExecutionRequest request, Class entityClass, HeadlessCrudController<?> controller) {
         CrudService crudService = controller.getCrudService();
@@ -227,24 +287,7 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
             return entity;
         }
         if (request.getData() instanceof Map<?, ?> data) {
-            var map = (Map<String, Object>) data;
-            Object id = map.get("id");
-            Object entity = id != null ? records.find(entityClass, id, crudService) : ObjectOperations.newInstance(entityClass);
-            if (entity == null) {
-                throw new IllegalArgumentException(entityClass.getSimpleName() + " with id " + id + " not found");
-            }
-            if (!rules.isEmpty()) {
-                if (id == null) {
-                    rules.onNew(entity);
-                } else if (delegate instanceof DeleteAction) {
-                    return entity; // a delete writes nothing, its rules see the record as it is stored
-                } else {
-                    controller.checkEdit(entity);
-                }
-            }
-            var descriptor = SaveSupport.jsonFormDescriptor(entityClass);
-            records.patch(entity, descriptor, takeChildren(entityClass, descriptor, map, controller));
-            return entity;
+            return fromData(entityClass, (Map<String, Object>) data, controller);
         }
         throw new IllegalArgumentException("The action needs \"dataId\" or an object in \"data\"");
     }

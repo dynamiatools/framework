@@ -20,6 +20,7 @@ import tools.dynamia.web.navigation.RestNavigationUpdateOperation;
 import java.util.*;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * What an action request points to and writes, shared by the endpoints that check it.
@@ -83,8 +84,13 @@ final class RemoteActionRecords {
      * Records loaded by `find` and written like a REST `PATCH`, with every reference passed to `verifyReference`.
      */
     static HeadlessRecords records(BiFunction<Class<?>, Object, Object> find, Consumer<Object> verifyReference,
-                                   ChildRecords.Access childAccess) {
+                                   ChildRecords.Access childAccess, Predicate<Boolean> canWrite) {
         return new HeadlessRecords() {
+            @Override
+            public boolean canWrite(boolean newRecord) {
+                return canWrite.test(newRecord);
+            }
+
             @Override
             public ChildRecords.Access childAccess() {
                 return childAccess;

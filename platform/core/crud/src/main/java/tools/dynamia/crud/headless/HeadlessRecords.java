@@ -39,6 +39,16 @@ public interface HeadlessRecords {
         return null;
     }
 
+    /**
+     * Whether the user may write on a record of these the values the client typed, apart from being allowed to run the
+     * action. When not, the action receives the record as it is stored, or a blank new one.
+     *
+     * @param newRecord whether the values are for a record that does not exist yet
+     */
+    default boolean canWrite(boolean newRecord) {
+        return true;
+    }
+
     /** Writes on `entity` the values of the request. */
     default void patch(Object entity, ViewDescriptor descriptor, Map<String, Object> data) {
         SaveSupport.applyPatch(entity, descriptor, data);
