@@ -17,7 +17,7 @@ const text = (selector: string) => document.querySelector(selector)?.textContent
 function open(host: typeof ChoiceHost) {
   wrapper = mount(defineComponent({
     setup() {
-      provideCrudOptions({ labels: { ok: 'Aceptar', cancel: 'Cancelar', close: 'Cerrar', noResults: 'Sin resultados', search: 'Buscar' } });
+      provideCrudOptions({ labels: { ok: 'Accept', cancel: 'Dismiss', close: 'Exit', noResults: 'Nothing found', search: 'Find' } });
       return () => h(host);
     },
   }), { attachTo: document.body });
@@ -37,8 +37,8 @@ describe('labels of the dialog hosts', () => {
     await flushPromises();
 
     expect([text('.dynamia-choice-confirm'), text('.dynamia-choice-cancel'), text('.dynamia-choice-empty')])
-      .toEqual(['Aceptar', 'Cancelar', 'Sin resultados']);
-    expect(document.querySelector('.dynamia-choice-search')!.getAttribute('placeholder')).toBe('Buscar');
+      .toEqual(['Accept', 'Dismiss', 'Nothing found']);
+    expect(document.querySelector('.dynamia-choice-search')!.getAttribute('placeholder')).toBe('Find');
 
     choiceManager.answer(choiceManager.current()!.id, null);
     void useChoice().choose({ options: [], confirmLabel: 'Ya' });
@@ -54,8 +54,8 @@ describe('labels of the dialog hosts', () => {
     const answer = useFormDialog().showForm({ view, readonly: true });
     await flushPromises();
 
-    expect(text('.dynamia-form-actions button')).toBe('Cerrar');
-    expect(document.querySelector('.dynamia-dialog-close')!.getAttribute('aria-label')).toBe('Cerrar');
+    expect(text('.dynamia-form-actions button')).toBe('Exit');
+    expect(document.querySelector('.dynamia-dialog-close')!.getAttribute('aria-label')).toBe('Exit');
     document.querySelector<HTMLElement>('.dynamia-form-actions button')!.click();
     await answer;
   });
