@@ -27,4 +27,18 @@ public interface EntityFormProvider<T> {
      * @throws tools.dynamia.domain.ValidationError if the record is not valid
      */
     void save(T entity);
+
+    /**
+     * Writes what the form view cannot, such as the rows of a child table. Called with the body of the request after the fields of the view are
+     * applied and before {@link #save}. Only what this method reads is written.
+     */
+    default void patch(T entity, String json) {
+    }
+
+    /**
+     * What the screen needs besides the fields of the form view, or null.
+     */
+    default Object extra(T entity) {
+        return null;
+    }
 }
