@@ -19,6 +19,27 @@ describe('VueCrudView save', () => {
     expect(view.errorMessage.value).toContain('rejected');
   });
 
+  it('saves once when Save is clicked twice', async () => {
+    const view = new VueCrudView(descriptor);
+    await view.initialize();
+    let calls = 0;
+    let finish = () => {};
+    view.setSaver(() => {
+      calls++;
+      return new Promise<void>((resolve) => (finish = resolve));
+    });
+    view.startCreate();
+
+    const first = view.save();
+    await view.save();
+    expect(view.mode.value).toBe('create');
+    finish();
+    await first;
+
+    expect(calls).toBe(1);
+    expect(view.mode.value).toBe('list');
+  });
+
   it('returns to the list once the entity is saved', async () => {
     const view = new VueCrudView(descriptor);
     await view.initialize();

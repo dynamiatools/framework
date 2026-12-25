@@ -95,6 +95,7 @@
       v-if="view.showForm.value"
       :view="view.formView"
       :read-only="readOnly ?? false"
+      :saving="view.isLoading.value"
       @submit="handleSave"
       @cancel="view.cancelEdit()"
     />

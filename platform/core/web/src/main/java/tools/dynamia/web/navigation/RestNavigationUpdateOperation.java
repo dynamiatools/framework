@@ -88,7 +88,14 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
                 Field field = descriptor.getField(entry.getKey());
                 if (field != null && !JsonViewDescriptorDeserializer.isTenantField(field.getName()) && !keepsSecret(field, entry.getValue())) {
                     var info = field.getPropertyInfo();
-                    if (info != null && info.isCollection()) {
+                    if (info == null) {
+                        return; // a virtual field of the form, with no property to write
+                    }
+                    if (JsonViewDescriptorDeserializer.isEmbedded(info, entry.getValue())) {
+                        JsonViewDescriptorDeserializer.applyEmbedded(entity, info, entry.getValue());
+                        return;
+                    }
+                    if (info.isCollection()) {
                         JsonViewDescriptorDeserializer.applyCollectionPatch(entity, info, entry.getValue());
                         return;
                     }

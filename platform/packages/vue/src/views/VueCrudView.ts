@@ -132,6 +132,7 @@ export class VueCrudView extends CrudView {
   }
 
   override async save(): Promise<void> {
+    if (this.isLoading.value) return; // a second click while the first save is still running
     this.isLoading.value = true;
     try {
       await super.save();

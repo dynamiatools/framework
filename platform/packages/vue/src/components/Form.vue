@@ -53,7 +53,7 @@
     </template>
     <div class="dynamia-form-actions">
       <slot name="actions">
-        <button type="submit" :disabled="view.isLoading.value">{{ labels.save }}</button>
+        <button type="submit" :disabled="saving || view.isLoading.value">{{ labels.save }}</button>
         <button type="button" @click="$emit('cancel')">{{ labels.cancel }}</button>
       </slot>
     </div>
@@ -73,6 +73,8 @@ const props = defineProps<{
   view: VueFormView;
   /** Whether the form is in read-only mode */
   readOnly?: boolean;
+  /** A save is running: the save button is disabled */
+  saving?: boolean;
 }>();
 
 const emit = defineEmits<{

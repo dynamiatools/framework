@@ -199,6 +199,7 @@ export class CrudView extends View {
   }
 
   private saver: CrudSaver | null = null;
+  private saving = false;
 
   /**
    * Sets who persists the entity on {@link save}. The view waits for it and stays in the form when it fails, so what
@@ -218,7 +219,13 @@ export class CrudView extends View {
     if (!this.formView.validate()) return;
     const data = this.formView.getValue();
     const mode = this.state.mode;
-    if (this.saver) await this.saver(mode, data as Record<string, unknown>);
+    if (this.saving) return;
+    this.saving = true;
+    try {
+      if (this.saver) await this.saver(mode, data as Record<string, unknown>);
+    } finally {
+      this.saving = false;
+    }
     this.emit('save', { mode, data });
     this.state.mode = 'list';
     this.emit('mode-change', 'list');

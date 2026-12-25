@@ -140,7 +140,7 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
         List<Field> leafFields = new ArrayList<>();
 
         for (Field field : fields) {
-            if (!field.isVisible()) {
+            if (!field.isVisible() || isWriteOnly(field)) {
                 continue;
             }
             String fullName = field.getName();

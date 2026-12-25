@@ -25,6 +25,7 @@ import tools.dynamia.commons.logger.LoggingService;
 import tools.dynamia.commons.logger.SLF4JLoggingService;
 import tools.dynamia.commons.reflect.PropertyInfo;
 import tools.dynamia.commons.reflect.ReflectionException;
+import tools.dynamia.domain.Reference;
 import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.util.DomainUtils;
 import tools.dynamia.viewers.util.Viewers;
@@ -271,7 +272,44 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
                 : ObjectOperations.findParentPropertyName(parentType, fieldInfo.getGenericType());
     }
 
+    /**
+     * Whether the property is an embedded value object received as a JSON object, to be applied with
+     * {@link #applyEmbedded(Object, PropertyInfo, JsonNode)}.
+     */
+    public static boolean isEmbedded(PropertyInfo info, JsonNode node) {
+        return node.isObject() && Arrays.stream(info.getType().getAnnotations())
+                .anyMatch(a -> "Embeddable".equals(a.annotationType().getSimpleName()));
+    }
+
+    /**
+     * Sets on an embedded value the properties the JSON object brings; the rest keep their value.
+     *
+     * @throws ValidationError if one of the values cannot be converted
+     */
+    public static void applyEmbedded(Object owner, PropertyInfo info, JsonNode node) {
+        Object value = ObjectOperations.invokeGetMethod(owner, info);
+        if (value == null) {
+            value = ObjectOperations.newInstance(info.getType());
+            ObjectOperations.invokeSetMethod(owner, info, value);
+        }
+        for (var entry : node.properties()) {
+            PropertyInfo property = ObjectOperations.getPropertyInfo(info.getType(), entry.getKey());
+            if (property == null || property.getWriteMethod() == null || isTenantField(property.getName())) {
+                continue;
+            }
+            if (isEmbedded(property, entry.getValue())) {
+                applyEmbedded(value, property, entry.getValue());
+            } else {
+                ObjectOperations.invokeSetMethod(value, property, getNodeValue(property, entry.getValue()));
+            }
+        }
+    }
+
     private void setSimpleField(Object object, Field field, PropertyInfo fieldInfo, JsonNode fieldNode) {
+        if (isEmbedded(fieldInfo, fieldNode)) {
+            applyEmbedded(object, fieldInfo, fieldNode);
+            return;
+        }
         String fieldName = field.getName();
         Object fieldValue = getNodeValue(fieldInfo, fieldNode, formatOf(field));
         try {
@@ -353,6 +391,14 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
         Class<?> type = fieldInfo.getType();
         if (fieldNode.isNull()) {
             return null;
+        }
+        // A @Reference id is written to clients as {id, name}, so it is accepted back in that form too.
+        if (fieldNode.isObject() && fieldInfo.isAnnotationPresent(Reference.class)) {
+            JsonNode id = fieldNode.get("id");
+            if (id == null || id.isNull()) {
+                return null;
+            }
+            fieldNode = id;
         }
         try {
             if (DomainUtils.isEntity(type)) {
