@@ -17,6 +17,8 @@ public interface RestNavigationAuthorizer {
     /**
      * Whether a record written through the page may point to `reference`, an entity the client chose by its id. An
      * application with several tenants denies the references of another tenant.
+     * <p>
+     * `page` is null when the request has no page, as on the action endpoints of an entity.
      */
     default boolean isReferenceAllowed(Page page, Object reference) {
         return true;

@@ -17,6 +17,9 @@
 package tools.dynamia.web.navigation;
 
 import tools.dynamia.commons.ObjectOperations;
+import tools.dynamia.commons.StringPojoParser;
+import tools.dynamia.domain.ValidationError;
+import tools.jackson.core.JacksonException;
 import tools.dynamia.domain.util.DomainUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -66,6 +69,11 @@ public class RestNavigationCreateOperation {
 
         ViewDescriptor descriptor = RestNavigationContext.getJsonFormDescriptor(entityClass, true);
         JsonView jsonView = new JsonView(descriptor);
+        try {
+            StringPojoParser.createJsonMapper().readTree(jsonData);
+        } catch (JacksonException e) {
+            throw new ValidationError("Invalid JSON");
+        }
         jsonView.parse(jsonData);
         Object value = jsonView.getValue();
         RestNavigationUpdateOperation.verifyIdReferences(descriptor, value, reference -> ctx.verifyReference(page, reference));

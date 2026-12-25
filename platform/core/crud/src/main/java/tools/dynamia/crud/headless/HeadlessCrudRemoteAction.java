@@ -18,7 +18,6 @@ import tools.dynamia.domain.services.CrudService;
 import tools.dynamia.domain.util.DomainUtils;
 import tools.dynamia.viewers.JsonView;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,14 +40,25 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
 
     private final CrudAction delegate;
 
+    private final HeadlessRecords records;
+
     /**
      * @param delegate the action to serve; it must be declared {@code HEADLESS}
      */
     public HeadlessCrudRemoteAction(CrudAction delegate) {
+        this(delegate, HeadlessRecords.UNRESTRICTED);
+    }
+
+    /**
+     * @param delegate the action to serve; it must be declared {@code HEADLESS}
+     * @param records  loads and writes the records the request points to
+     */
+    public HeadlessCrudRemoteAction(CrudAction delegate, HeadlessRecords records) {
         if (ActionRuntimes.of(delegate) != ActionRuntime.HEADLESS) {
             throw new IllegalArgumentException(delegate.getClass().getName() + " is not declared HEADLESS");
         }
         this.delegate = delegate;
+        this.records = records;
         setId(delegate instanceof HeadlessCapable capable ? capable.headlessId() : ActionRuntimes.headlessId(delegate.getClass()));
         setName(delegate.getName());
         setDescription(delegate.getDescription());
@@ -130,7 +140,7 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
         }
         List<Object> entities = new ArrayList<>();
         for (Object id : list) {
-            Object entity = crudService.find(entityClass, (Serializable) id);
+            Object entity = records.find(entityClass, id, crudService);
             if (entity == null) {
                 throw new IllegalArgumentException(entityClass.getSimpleName() + " with id " + id + " not found");
             }
@@ -156,7 +166,7 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Object entityOf(ActionExecutionRequest request, Class entityClass, CrudService crudService) {
         if (request.getDataId() != null && !request.getDataId().isBlank()) {
-            Object entity = crudService.find(entityClass, (Serializable) request.getDataId());
+            Object entity = records.find(entityClass, request.getDataId(), crudService);
             if (entity == null) {
                 throw new IllegalArgumentException(entityClass.getSimpleName() + " with id " + request.getDataId() + " not found");
             }
@@ -165,11 +175,11 @@ public final class HeadlessCrudRemoteAction extends AbstractCrudRemoteAction {
         if (request.getData() instanceof Map<?, ?> data) {
             var map = (Map<String, Object>) data;
             Object id = map.get("id");
-            Object entity = id != null ? crudService.find(entityClass, (Serializable) id) : ObjectOperations.newInstance(entityClass);
+            Object entity = id != null ? records.find(entityClass, id, crudService) : ObjectOperations.newInstance(entityClass);
             if (entity == null) {
                 throw new IllegalArgumentException(entityClass.getSimpleName() + " with id " + id + " not found");
             }
-            SaveSupport.applyPatch(entity, SaveSupport.jsonFormDescriptor(entityClass), map);
+            records.patch(entity, SaveSupport.jsonFormDescriptor(entityClass), map);
             return entity;
         }
         throw new IllegalArgumentException("The action needs \"dataId\" or an object in \"data\"");

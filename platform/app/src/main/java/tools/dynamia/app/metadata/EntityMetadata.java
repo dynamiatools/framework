@@ -90,6 +90,23 @@ public class EntityMetadata extends BasicMetadata {
         this.className = className;
     }
 
+    /** @return a copy of this metadata that lists only `actions`; the rest is shared */
+    public EntityMetadata withActions(List<ActionMetadata> actions) {
+        var copy = new EntityMetadata();
+        copy.setId(getId());
+        copy.setName(getName());
+        copy.setEndpoint(getEndpoint());
+        copy.setDescription(getDescription());
+        copy.setIcon(getIcon());
+        copy.className = className;
+        copy.entityClass = entityClass;
+        copy.descriptors = descriptors;
+        copy.actionsEndpoint = actionsEndpoint;
+        copy.viewsEndpoint = viewsEndpoint;
+        copy.actions = actions;
+        return copy;
+    }
+
     /**
      * Returns the list of action metadata objects associated with this entity.
      * @return the list of {@link ActionMetadata}

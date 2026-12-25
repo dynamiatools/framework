@@ -95,6 +95,7 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
             applyPatch(descriptor, entity, jsonData, value -> ctx.verifyReference(page, value));
         } catch (JacksonException e) {
             log("Error updating entity", e);
+            throw new ValidationError("Invalid JSON");
         }
         return RestNavigationContext.buildJsonResponse(descriptor, ctx.getCrudService().update(entity), "Updated Successfully");
     }

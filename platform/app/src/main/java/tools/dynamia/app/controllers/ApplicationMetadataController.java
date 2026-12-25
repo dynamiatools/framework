@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tools.dynamia.actions.*;
+import tools.dynamia.actions.flow.FlowTokenException;
 import tools.dynamia.app.metadata.*;
 import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.logger.LoggingService;
@@ -21,11 +22,14 @@ import tools.dynamia.integration.Containers;
 import tools.dynamia.navigation.NavigationNode;
 import tools.dynamia.navigation.NavigationTree;
 import tools.dynamia.navigation.Page;
+import tools.dynamia.navigation.RemoteActionContext;
 import tools.dynamia.viewers.ViewDescriptor;
 import tools.dynamia.viewers.ViewDescriptorFactory;
 import tools.dynamia.viewers.ViewDescriptorNotFoundException;
 import tools.dynamia.web.navigation.ErrorResult;
+import tools.dynamia.web.navigation.RestNavigationContext;
 
+import java.io.Serializable;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -45,9 +49,10 @@ import java.util.function.Predicate;
  *   <li>GET /apps/api/metadata/navigation - Navigation tree</li>
  *   <li>GET /apps/api/metadata/actions - Global actions metadata</li>
  *   <li>POST /apps/api/metadata/actions/{action} - Execute global action</li>
- *   <li>GET /apps/api/metadata/entities - Entities metadata</li>
+ *   <li>GET /apps/api/metadata/entities - Entities metadata, with the actions the current user may run</li>
  *   <li>GET /apps/api/metadata/entities/{id} - Metadata for a specific entity, by id (simple class name)</li>
  *   <li>GET /apps/api/metadata/entities/by-path?path={virtualPath} - Metadata for the CrudPage registered at that navigation virtual path</li>
+ *   <li>GET and POST /apps/api/metadata/pages/actions - Actions of a CrudPage, see {@link PageActionsController}</li>
  *   <li>GET /apps/api/metadata/views/{id} - A view descriptor by id, for descriptors not bound to an entity (e.g. dashboards)</li>
  * </ul>
  *
@@ -151,7 +156,7 @@ public class ApplicationMetadataController {
     public ResponseEntity<Object> executeGlobalAction(@PathVariable("action") String action, @RequestBody ActionExecutionRequest request,
                                                         HttpServletRequest httpRequest) {
         var actionMetadata = getGlobalActions().getAction(action);
-        return executeAction(action, request, actionMetadata, httpRequest);
+        return RemoteActionContext.call(null, () -> executeAction(action, request, actionMetadata, httpRequest));
     }
 
     /**
@@ -174,6 +179,14 @@ public class ApplicationMetadataController {
      */
     static ResponseEntity<Object> executeAction(String action, ActionExecutionRequest request,
                                                           ActionMetadata actionMetadata, HttpServletRequest httpRequest) {
+        return executeAction(action, request, actionMetadata, httpRequest, null);
+    }
+
+    /**
+     * @param entityClass the entity of the entity endpoint, or null for a global action
+     */
+    private static ResponseEntity<Object> executeAction(String action, ActionExecutionRequest request, ActionMetadata actionMetadata,
+                                                        HttpServletRequest httpRequest, Class<?> entityClass) {
         if (actionMetadata != null && actionMetadata.isExecutable()) {
             try {
                 RemoteAction actionInstance = null;
@@ -184,8 +197,13 @@ public class ApplicationMetadataController {
                 } else if (actionMetadata.getAction() != null) {
                     actionInstance = Containers.get().findObject(actionMetadata.getAction().getClass());
                 }
-                if (!ActionRestrictions.allowAccess(actionInstance)) {
+                boolean restricted = !RemoteActionRecords.authorizers().isEmpty();
+                // without a page the rule of a built-in write cannot be evaluated, so it is refused
+                if (!isAllowed(actionInstance) || (restricted && !RemoteActionRecords.writes(actionInstance).isEmpty())) {
                     return okBody(new ActionExecutionResponse("Action " + action + " not allowed", HttpStatus.FORBIDDEN.getReasonPhrase(), 403));
+                }
+                if (restricted && entityClass != null) {
+                    actionInstance = checkRecords(actionInstance, request, entityClass);
                 }
                 if (!isApplicableState(actionInstance, request)) {
                     return okBody(new ActionExecutionResponse("Action " + action + " is not applicable to the current state",
@@ -193,6 +211,8 @@ public class ApplicationMetadataController {
                 }
                 logger.info("Executing action " + action);
                 return okBody(Actions.execute(actionInstance, request));
+            } catch (FlowTokenException e) {
+                return okBody(new ActionExecutionResponse(e.getMessage(), "ERROR", 401));
             } catch (ValidationError e) {
                 return validationErrorResponse(e, httpRequest);
             } catch (Exception e) {
@@ -201,6 +221,63 @@ public class ApplicationMetadataController {
 
         } else {
             return okBody(new ActionExecutionResponse("Action " + action + " not found", HttpStatus.NOT_FOUND.getReasonPhrase(), 404));
+        }
+    }
+
+    /**
+     * Restrictions see the action permissions are granted to: the delegate of a headless one, not its adapter. An action
+     * no restriction decides about ({@code null}) is allowed, as {@link ActionLoader} treats it.
+     */
+    static boolean isAllowed(Action action) {
+        Action granted = action instanceof HeadlessCrudRemoteAction headless ? headless.getDelegate() : action;
+        Boolean allowed = ActionRestrictions.allowAccess(granted);
+        return allowed == null || allowed;
+    }
+
+    /**
+     * Checks, with the {@code RestNavigationAuthorizer}s and no page, every record the request or its token points to and
+     * every reference it writes.
+     *
+     * @return the action to run; a headless one loads and writes through the same checks
+     */
+    private static RemoteAction checkRecords(RemoteAction action, ActionExecutionRequest request, Class<?> entityClass) {
+        var context = new RestNavigationContext(null, null);
+        var records = RemoteActionRecords.records(ApplicationMetadataController::findReferable,
+                value -> context.verifyReference(null, value));
+        var inspection = RemoteActionRecords.inspect(action, request);
+        inspection.ids().forEach(id -> findReferable(entityClass, id));
+        RemoteActionRecords.verifyReferences(entityClass, records, inspection.data());
+        return action instanceof HeadlessCrudRemoteAction headless
+                ? new HeadlessCrudRemoteAction(headless.getDelegate(), records) : action;
+    }
+
+    /** A record the authorizers refuse is reported as one that does not exist. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object findReferable(Class<?> entityClass, Object id) {
+        Serializable key = toKey(entityClass, id);
+        Object record = key != null ? DomainUtils.lookupCrudService().find((Class) entityClass, key) : null;
+        if (record == null || !RemoteActionRecords.authorizers().stream().allMatch(a -> a.isReferenceAllowed(null, record))) {
+            throw new IllegalArgumentException(entityClass.getSimpleName() + " with id " + id + " not found");
+        }
+        return record;
+    }
+
+    private static Serializable toKey(Class<?> entityClass, Object id) {
+        if (!(id instanceof String || id instanceof Long || id instanceof Integer)) {
+            return null;
+        }
+        var property = ObjectOperations.getPropertyInfo(entityClass, "id");
+        Class<?> type = property != null ? property.getType() : null;
+        if (type == String.class) {
+            return id.toString();
+        }
+        try {
+            if (type == Integer.class || type == int.class) {
+                return Integer.valueOf(id.toString());
+            }
+            return Long.valueOf(id.toString());
+        } catch (NumberFormatException e) {
+            return (Serializable) id;
         }
     }
 
@@ -214,7 +291,7 @@ public class ApplicationMetadataController {
      * exactly (same {@code invalidProperty}/{@code invalidValue} detail keys) so both entry points give
      * frontend code one error shape to handle.
      */
-    private static ResponseEntity<Object> validationErrorResponse(ValidationError e, HttpServletRequest httpRequest) {
+    static ResponseEntity<Object> validationErrorResponse(ValidationError e, HttpServletRequest httpRequest) {
         logger.warn("Validation error on: " + httpRequest.getRequestURI() + " - " + e.getMessage());
         var error = new ErrorResult(422, "VALIDATION_ERROR", e.getMessage(), httpRequest.getRequestURI());
         if (e.getInvalidProperty() != null) {
@@ -289,7 +366,7 @@ public class ApplicationMetadataController {
     @GetMapping(value = "/entities", produces = "application/json")
     public ApplicationMetadataEntities getEntities() {
         initMetadata();
-        return entities;
+        return new ApplicationMetadataEntities(entities.getEntities().stream().map(ApplicationMetadataController::allowedView).toList());
     }
 
 
@@ -303,6 +380,11 @@ public class ApplicationMetadataController {
      */
     @GetMapping(value = "/entities/{id}", produces = "application/json")
     public EntityMetadata getEntityMetadata(@PathVariable String id) {
+        return allowedView(cachedEntity(id));
+    }
+
+    /** The cached metadata, with every action: it is shared by all users. */
+    private EntityMetadata cachedEntity(String id) {
         initMetadata();
         var result = entities.getEntityMetadata(id);
         if (result == null) {
@@ -333,7 +415,14 @@ public class ApplicationMetadataController {
     public EntityMetadata getEntityMetadataByPath(@RequestParam String path) {
         initMetadata();
         var result = tryToFindEntityClass(node -> path.equals(node.getInternalPath()));
-        return result != null ? result : unknowEntity;
+        return allowedView(result != null ? result : unknowEntity);
+    }
+
+    /** A copy of the cached metadata with the actions the current user may run. */
+    private static EntityMetadata allowedView(EntityMetadata cached) {
+        return RemoteActionContext.call(null, () -> cached.withActions(cached.getActions().stream()
+                .filter(a -> a.getSource() == null || isAllowed(a.getSource()))
+                .toList()));
     }
 
     /**
@@ -451,7 +540,7 @@ public class ApplicationMetadataController {
     @PostMapping(value = "/entities/{id}/action/{action}", produces = "application/json", consumes = "application/json")
     public ResponseEntity<Object> executeEntityAction(@PathVariable String id, @PathVariable String action,
                                                         @RequestBody ActionExecutionRequest request, HttpServletRequest httpRequest) {
-        var entityMetadata = getEntityMetadata(id);
+        var entityMetadata = cachedEntity(id);
         if (entityMetadata != null) {
             var actionMetadata = entityMetadata.getActions().stream().filter(a -> a.getId().equals(action)).findFirst().orElse(null);
             // The entity comes from the URL, resolved here: clients no longer receive the class name (see
@@ -459,7 +548,8 @@ public class ApplicationMetadataController {
             if (entityMetadata.getClassName() != null) {
                 request.setDataType(entityMetadata.getClassName());
             }
-            return executeAction(action, request, actionMetadata, httpRequest);
+            return RemoteActionContext.call(null,
+                    () -> executeAction(action, request, actionMetadata, httpRequest, entityMetadata.getEntityClass()));
         }
         return okBody(new ActionExecutionResponse("Entity " + id + " not found", HttpStatus.NOT_FOUND.getReasonPhrase(), 404));
     }

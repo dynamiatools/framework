@@ -9,11 +9,15 @@ import java.util.Locale;
  * policy: the application registers a bean of this type, or enables the included one with
  * {@code dynamia.app.metadata.http-cache=etag}. Without either, nothing is added to the responses.
  *
+ * <p>
+ * The {@code /entities} responses list the actions the current user may run: a policy must keep them
+ * {@code private}, and its validator for them must depend on {@code content}, not only on an application version.
+ *
  * <pre>{@code
  * @Component
  * class VersionedMetadataCache implements MetadataHttpCachePolicy {
  *     public MetadataCacheDirectives directives(String path, Locale locale, byte[] content) {
- *         return new MetadataCacheDirectives("\"" + version + "-" + locale + "\"", "private, no-cache", "Accept-Language");
+ *         return new MetadataCacheDirectives("\"" + version + "-" + locale + "-" + Arrays.hashCode(content) + "\"", "private, no-cache", "Accept-Language");
  *     }
  * }
  * }</pre>
