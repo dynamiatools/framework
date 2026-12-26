@@ -36,6 +36,12 @@
       <template v-if="$slots['toolbar-end']" #toolbar-end="{ row }">
         <slot name="toolbar-end" :row="row" />
       </template>
+      <template v-if="$slots['menu-start']" #menu-start="{ row }">
+        <slot name="menu-start" :row="row" />
+      </template>
+      <template v-if="$slots['menu-end']" #menu-end="{ row }">
+        <slot name="menu-end" :row="row" />
+      </template>
       <template v-if="$slots['form']" #form="form">
         <slot name="form" v-bind="form" />
       </template>

@@ -166,6 +166,7 @@
         :view="view.tableView!"
         :read-only="readOnly ?? false"
         @open="openRow"
+        @context="handleRowContext"
       >
         <template v-if="!toolbarRowActions" #actions="{ row }">
           <slot name="row-actions" :row="row">
@@ -193,11 +194,13 @@
       <Tree
         style="flex: 1 1 auto; min-width: 0"
         v-else-if="view.dataSetView.isTreeView()"
+        ref="treeRef"
         :view="view.treeView!"
         :read-only="readOnly ?? false"
         :root-label="rootLabel"
         @select="handleTreeSelect"
         @open="openRow($event.data ?? $event)"
+        @context="handleNodeContext"
       >
         <template v-if="!toolbarRowActions" #actions="{ node }">
           <slot name="node-actions" :node="node">
@@ -221,6 +224,36 @@
         </template>
       </Tree>
     </div>
+
+    <!-- Right-click menu of the desktop layout: what the toolbar offers for the selected record -->
+    <RowContextMenu v-if="toolbarRowActions" ref="contextMenu">
+      <template v-for="(section, index) in menuSections()" :key="section.key">
+        <div v-if="index > 0" class="dynamia-menu-separator" role="separator" />
+        <slot v-if="section.slot" :name="section.slot" :row="selected" />
+        <template v-for="item in section.items" :key="item.key">
+          <Actions
+            v-if="item.action"
+            class="dynamia-row-menu-item"
+            :class="{ 'dynamia-row-menu-item-danger': isDeleteCrudAction(item.action) }"
+            :actions="[item.action]"
+            v-bind="selectionProps"
+            @action-executed="emit('action-executed', $event)"
+            @action-response="emit('action-response', $event)"
+            @action-error="emit('action-error', $event)"
+          />
+          <div v-else-if="item.key === 'view'" class="dynamia-row-menu-item">
+            <button type="button" class="dynamia-action-btn dynamia-row-action-view" @click="openView(selected)">
+              <i class="dynamia-action-icon fa fa-info-circle" aria-hidden="true" /><span>{{ labels.view }}</span>
+            </button>
+          </div>
+          <div v-else class="dynamia-row-menu-item">
+            <button type="button" class="dynamia-action-btn dynamia-row-action-edit" @click="view.startEdit(selected)">
+              <i class="dynamia-action-icon fa fa-pencil-alt" aria-hidden="true" /><span>{{ labels.edit ?? 'Edit' }}</span>
+            </button>
+          </div>
+        </template>
+      </template>
+    </RowContextMenu>
 
     <!-- Form view (create / edit mode) -->
     <slot v-if="view.showForm.value" name="form" :view="view" :read-only="formReadOnly" :close="closeForm">
@@ -259,7 +292,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue';
+import { computed, ref, useSlots, watch, watchEffect } from 'vue';
 import { plainValue } from './cellValue.js';
 import FiltersPanel from './filters/FiltersPanel.vue';
 import { downloadText, toCsv } from './csv.js';
@@ -272,6 +305,7 @@ import Table from './Table.vue';
 import Tree from './Tree.vue';
 import Actions from './Actions.vue';
 import RowActions from './RowActions.vue';
+import RowContextMenu from './RowContextMenu.vue';
 import {
   isCancelCrudAction,
   isCreateCrudAction,
@@ -506,6 +540,71 @@ async function handleSave(values: Record<string, unknown>) {
   }
   emit('save', values);
 }
+
+// ── Context menu of the desktop layout ──────────────────────────────────────
+
+/** One block of the menu, between separators: a slot of the application or actions */
+interface MenuSection {
+  key: string;
+  slot?: 'menu-start' | 'menu-end';
+  /** An item without action is a button of this component: `view` or `edit` */
+  items: { key: string; action?: ActionMetadata }[];
+}
+
+const slots = useSlots();
+const contextMenu = ref<InstanceType<typeof RowContextMenu> | null>(null);
+const treeRef = ref<InstanceType<typeof Tree> | null>(null);
+
+const actionItem = (action: ActionMetadata) => ({ key: `action:${action.id}`, action });
+
+// a function, not a computed: the slots are not reactive
+function menuSections(): MenuSection[] {
+  const isView = (action: ActionMetadata) => matchesActionIdentity(action, 'viewdataaction', 'viewdata', 'view');
+  const isCrudGroup = (action: ActionMetadata) => action.group === 'CRUD';
+  const writable = props.readOnly ? [] : editAndDeleteActions.value;
+
+  const crud: MenuSection['items'] = [
+    ...(viewAndExport ? [{ key: 'view' }] : otherRowActions.value.filter(isView).map(actionItem)),
+    ...otherRowActions.value.filter(action => isCrudGroup(action) && !isView(action)).map(actionItem),
+    ...(!props.readOnly && operations.value.update && !hasEditAction.value ? [{ key: 'edit' }] : []),
+    ...writable.map(actionItem),
+  ];
+
+  const groups = new Map<string, MenuSection['items']>();
+  for (const action of otherRowActions.value) {
+    if (isCrudGroup(action) || isView(action)) continue;
+    const key = `group:${action.group ?? 'NONE'}`;
+    groups.set(key, [...(groups.get(key) ?? []), actionItem(action)]);
+  }
+
+  const slotSection = (slot: 'menu-start' | 'menu-end'): MenuSection[] => slots[slot] ? [{ key: slot, slot, items: [] }] : [];
+  return [
+    ...slotSection('menu-start'),
+    ...(crud.length > 0 ? [{ key: 'crud', items: crud }] : []),
+    ...Array.from(groups, ([key, items]) => ({ key, items })),
+    ...slotSection('menu-end'),
+  ];
+}
+
+/** Takes the event from the browser, selects the record and opens the menu, when the menu applies */
+function openContextMenu(event: MouseEvent, select: () => void): void {
+  if (!toolbarRowActions || !props.view.showDataSet.value || menuSections().length === 0) return;
+  event.preventDefault();
+  // the menu key of the keyboard may give no point: then below the row
+  const box = event.clientX || event.clientY ? null : (event.currentTarget as HTMLElement).getBoundingClientRect();
+  select();
+  void contextMenu.value?.open(box ? box.left : event.clientX, box ? box.bottom : event.clientY);
+}
+
+function handleRowContext(row: unknown, event: MouseEvent) {
+  openContextMenu(event, () => props.view.tableView!.selectRow(row));
+}
+
+function handleNodeContext(node: TreeNode, event: MouseEvent) {
+  openContextMenu(event, () => treeRef.value?.select(node));
+}
+
+watch(() => props.view.showDataSet.value, shown => { if (!shown) contextMenu.value?.close(); });
 
 function handleTreeSelect(node: TreeNode) {
   emit('select', node.data ?? node);

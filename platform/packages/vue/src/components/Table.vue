@@ -32,6 +32,7 @@
           :class="{ 'dynamia-table-row-selected': view.selectedItem.value === row }"
           @click="view.selectRow(row)"
           @dblclick="emit('open', row)"
+          @contextmenu="emit('context', row, $event)"
         >
           <td v-if="rowNumbers" class="dynamia-table-cell dynamia-table-row-number">{{ firstNumber + index }}</td>
           <td
@@ -110,7 +111,11 @@ import { columnAttrs } from './columnAttrs.js';
 import { resolveConverter, type ResolvedField } from '@dynamia-tools/ui-core';
 import { useCrudOptions } from '../composables/useCrudOptions.js';
 
-const emit = defineEmits<{ open: [row: unknown] }>();
+const emit = defineEmits<{
+  open: [row: unknown];
+  /** Context menu asked on a row; the browser menu stays unless the listener prevents it */
+  context: [row: unknown, event: MouseEvent];
+}>();
 
 const props = defineProps<{
   /** The VueTableView instance to render */

@@ -49,6 +49,7 @@
             @focus="focusedId = item.node.id"
             @click="handleNodeClick(item.node, item.hasChildren)"
             @dblclick="open(item.node)"
+            @contextmenu="context(item.node, $event)"
           >
             <td
               v-for="(col, column) in columns"
@@ -115,6 +116,7 @@
           :aria-level="item.depth + 1"
           @keydown.self="handleKey($event, index)"
           @focus="focusedId = item.node.id"
+          @contextmenu="context(item.node, $event)"
           :aria-expanded="item.hasChildren ? isExpanded(item.node) : undefined"
           :aria-selected="isSelected(item.node)"
         >
@@ -212,6 +214,8 @@ const emit = defineEmits<{
   select: [node: TreeNode];
   /** Enter on a node */
   open: [node: TreeNode];
+  /** Context menu asked on a node other than the root row; the browser menu stays unless the listener prevents it */
+  context: [node: TreeNode, event: MouseEvent];
 }>();
 
 const { labels } = useCrudOptions();
@@ -385,6 +389,13 @@ function select(node: TreeNode): void {
 function open(node: TreeNode): void {
   if (!isRoot(node)) emit('open', node);
 }
+
+function context(node: TreeNode, event: MouseEvent): void {
+  if (!isRoot(node)) emit('context', node, event);
+}
+
+// for the context menu, which selects a node without expanding it
+defineExpose({ select });
 
 function handleNodeClick(node: TreeNode, hasChildren: boolean): void {
   select(node);
