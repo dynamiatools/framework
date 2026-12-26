@@ -20,6 +20,7 @@ package tools.dynamia.app.metadata;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.stereotype.Component;
 import tools.dynamia.commons.ObjectOperations;
+import tools.dynamia.commons.reflect.AccessMode;
 import tools.dynamia.commons.logger.Loggable;
 import tools.dynamia.domain.DefaultEntityReferenceRepository;
 import tools.dynamia.domain.Reference;
@@ -29,6 +30,8 @@ import tools.dynamia.viewers.FieldCustomizer;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -57,6 +60,9 @@ public class ApiFieldCustomizer implements FieldCustomizer, Loggable {
     private static final List<String> SEARCH_PROPERTIES = List.of("name", "title", "fullName", "label", "description",
             "nombre", "nombres", "titulo", "descripcion");
 
+    /** The form picks values; the table and its filters need the choices for the advanced search of the list. */
+    private static final Set<String> VIEW_TYPES = Set.of("form", "table", "entityfilters");
+
     private final ConfigurableListableBeanFactory beanFactory;
 
     public ApiFieldCustomizer(ConfigurableListableBeanFactory beanFactory) {
@@ -65,11 +71,15 @@ public class ApiFieldCustomizer implements FieldCustomizer, Loggable {
 
     @Override
     public void customize(String viewTypeName, Field field) {
-        if (!"form".equalsIgnoreCase(viewTypeName) || field == null) {
+        if (viewTypeName == null || field == null || !VIEW_TYPES.contains(viewTypeName.toLowerCase(Locale.ROOT))) {
             return;
         }
 
         try {
+            // the advanced search of a list is built from these two views: it leaves out what a query cannot filter
+            if (!"form".equalsIgnoreCase(viewTypeName) && !isStored(field)) {
+                field.addParam("filterable", false);
+            }
             if (field.isEnum()) {
                 customizeEnum(field);
             } else if (field.isEntity()) {
@@ -78,6 +88,14 @@ public class ApiFieldCustomizer implements FieldCustomizer, Loggable {
         } catch (RuntimeException e) {
             logWarn("Cannot customize field " + field.getName() + " for the API: " + e.getMessage());
         }
+    }
+
+    /** Backed by a field that is persisted: a computed or transient property breaks a query. */
+    private static boolean isStored(Field field) {
+        var property = field.getPropertyInfo();
+        var member = property != null ? property.getField() : null;
+        return member != null && property.getAccessMode() == AccessMode.READ_WRITE && !property.isTransient()
+                && Arrays.stream(member.getAnnotations()).noneMatch(a -> "Transient".equals(a.annotationType().getSimpleName()));
     }
 
     private void customizeEnum(Field field) {

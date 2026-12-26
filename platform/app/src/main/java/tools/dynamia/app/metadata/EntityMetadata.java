@@ -2,7 +2,10 @@ package tools.dynamia.app.metadata;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import tools.dynamia.app.controllers.ApplicationMetadataController;
+import tools.dynamia.commons.BeanMessages;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * Metadata information for an entity in the application.
@@ -83,6 +86,16 @@ public class EntityMetadata extends BasicMetadata {
     }
 
     /**
+     * The name of the entity as the form titles of ZK show it ("New {localizedName}"): the message of the bean class, or
+     * its simple name split into words, in the current locale.
+     *
+     * @return the localized name, or {@code null} when there is no entity class
+     */
+    public String getLocalizedName() {
+        return entityClass == null ? null : new BeanMessages(entityClass).getLocalizedName();
+    }
+
+    /**
      * Sets the fully qualified class name of the entity.
      * @param className the class name to set
      */
@@ -137,6 +150,27 @@ public class EntityMetadata extends BasicMetadata {
      */
     public void setDescriptors(List<ViewDescriptorMetadata> descriptors) {
         this.descriptors = descriptors;
+    }
+
+    /**
+     * The descriptors that apply to a device: per view type the ones made for it, else the {@code screen} ones, else
+     * whatever exists (a view only a device declares). The order of {@link #getDescriptors()} is kept.
+     *
+     * @param device the device asked for ({@code smartphone}, {@code tablet}); null or blank for {@code screen}
+     * @return the descriptors of that device
+     */
+    public List<ViewDescriptorMetadata> descriptorsFor(String device) {
+        if (descriptors == null) {
+            return List.of();
+        }
+        var wanted = device == null || device.isBlank() ? "screen" : device;
+        return descriptors.stream().filter(d -> {
+            var sameView = descriptors.stream().filter(other -> Objects.equals(other.getView(), d.getView())).toList();
+            var chosen = Stream.of(wanted, "screen")
+                    .filter(name -> sameView.stream().anyMatch(other -> name.equals(other.getDevice())))
+                    .findFirst().orElse(null);
+            return chosen == null || chosen.equals(d.getDevice());
+        }).toList();
     }
 
     /**

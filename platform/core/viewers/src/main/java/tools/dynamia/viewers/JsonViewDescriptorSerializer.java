@@ -187,8 +187,12 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
             }
         }
 
-        // Recurse into sub-groups
+        // Recurse into sub-groups, whose names are relative to the bean of this level
+        Object nested = hasSubGroups ? readNested(value, rootName) : null;
         for (Map.Entry<String, List<Field>> sub : subGroups.entrySet()) {
+            if (nested == null) {
+                break;
+            }
             // Re-root the field names so the next level sees them starting from sub.getKey()
             String nextRoot = sub.getKey();
             List<Field> subFields = sub.getValue().stream()
@@ -198,10 +202,19 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
                         return new PathAliasField(f, trimmed);
                     })
                     .collect(java.util.stream.Collectors.toList());
-            serializePathGroup(nextRoot, subFields, value, pathSoFar, gen);
+            serializePathGroup(nextRoot, subFields, nested, pathSoFar, gen);
         }
 
         gen.writeEndObject();
+    }
+
+    private static Object readNested(Object value, String name) {
+        try {
+            return ObjectOperations.invokeGetMethod(value, name);
+        } catch (Exception e) {
+            LOGGER.warn("Cannot read path " + name + " to write it as json: " + e.getMessage());
+            return null;
+        }
     }
 
     /** Overload used by the top-level serialize() method — starts pathSoFar as empty. */
@@ -245,6 +258,8 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
         Collection<?> collection = null;
         try {
             collection = (Collection<?>) ObjectOperations.invokeGetMethod(value, field.getName());
+            // a new record has no detail to read, and querying with an unsaved owner fails the whole document
+            if (collection == null && DomainUtils.findEntityId(value) == null) return;
             // trigger lazy-loading check: if it throws, we fall back below
             int size = collection.size();
             if (size == 0) return;
@@ -470,8 +485,9 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
     }
 
     private void writeEntity(JsonGenerator gen, String fieldName, Object entity) {
+        // null for the last step of a path such as `account.bank`, which is not a field by itself
         Field field = viewDescriptor.getField(fieldName);
-        if (field.getParams().get("include") == Boolean.TRUE) {
+        if (field != null && field.getParams().get("include") == Boolean.TRUE) {
             gen.writeName(fieldName);
             ViewDescriptor fieldDescritor = getFieldViewDescriptor(field.getFieldClass());
             JsonViewDescriptorSerializer serializer = new JsonViewDescriptorSerializer(fieldDescritor);

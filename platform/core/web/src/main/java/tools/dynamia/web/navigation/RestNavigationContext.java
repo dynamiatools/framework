@@ -45,6 +45,7 @@ import tools.dynamia.viewers.util.Viewers;
 import tools.jackson.core.JacksonException;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shared context for all REST navigation operation classes.
@@ -458,6 +459,16 @@ public class RestNavigationContext {
         private DataPaginator pageable;
 
         private String response;
+
+        /** Footer totals of the whole query by field name; omitted when the table declares none. */
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private Map<String, Object> totals;
+
+        /** @return the footer totals, or {@code null} */
+        public Map<String, Object> getTotals() { return totals; }
+
+        /** Sets the footer totals. */
+        public void setTotals(Map<String, Object> totals) { this.totals = totals; }
 
         /** Returns the status message. */
         public String getResponse() { return response; }

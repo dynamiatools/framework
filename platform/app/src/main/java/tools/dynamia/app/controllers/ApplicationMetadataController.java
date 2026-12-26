@@ -40,8 +40,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
 
 /**
  * REST controller for exposing application metadata, navigation, entities, and actions.
@@ -436,17 +434,13 @@ public class ApplicationMetadataController {
     @GetMapping(value = "/entities/by-path", produces = "application/json")
     public EntityMetadata getEntityMetadataByPath(@RequestParam String path) {
         initMetadata();
-        var page = new AtomicReference<Page>();
-        var result = tryToFindEntityClass(node -> {
-            boolean matches = path.equals(node.getInternalPath());
-            if (matches && node.getElement() instanceof CrudPage crudPage) {
-                page.set(crudPage);
-            }
-            return matches;
-        });
+        // the group and module paths of a page are prefixes of its own path
+        var page = NavigationTree.findDefaultPage(p -> isCrudPage(p) && path.equals(p.getVirtualPath())
+                        && ObjectOperations.findClass(p.getPath()) != null,
+                container -> path.startsWith(container + "/"));
+        var result = page != null ? registerEntityMetadata(ObjectOperations.findClass(page.getPath())) : unknowEntity;
         // restrictions that decide by page see the one of the path, only for who may open it
-        Page allowed = page.get() != null && NavigationRestrictions.allowAccess(page.get()) ? page.get() : null;
-        return allowedView(result != null ? result : unknowEntity, allowed);
+        return allowedView(result, page);
     }
 
     /** A copy of the cached metadata with the actions the current user may run. */
@@ -466,37 +460,19 @@ public class ApplicationMetadataController {
      * {@code docs/design} note on why {@code NavigationNode} no longer carries a {@code file} field.
      *
      * @param id the entity id to look for (its simple class name)
-     * @return the resolved {@link EntityMetadata}, or {@code null} if no matching CrudPage exists
+     * @return the resolved {@link EntityMetadata}, or {@code null} if no CrudPage the user can see has that entity
      */
     private EntityMetadata tryToFindEntityClassById(String id) {
-        return tryToFindEntityClass(node -> {
-            var clazz = crudPageEntityClass(node);
+        var page = NavigationTree.findDefaultPage(p -> {
+            var clazz = isCrudPage(p) ? ObjectOperations.findClass(p.getPath()) : null;
             return clazz != null && clazz.getSimpleName().equals(id);
-        });
+        }, container -> true);
+        return page != null ? registerEntityMetadata(ObjectOperations.findClass(page.getPath())) : null;
     }
 
-    private EntityMetadata tryToFindEntityClass(Predicate<NavigationNode> nodeMatcher) {
-        AtomicReference<EntityMetadata> found = new AtomicReference<>();
-        getNavigation().forEachNode(node -> {
-            if (found.get() == null && "CrudPage".equals(node.getType()) && nodeMatcher.test(node)) {
-                var clazz = crudPageEntityClass(node);
-                if (clazz != null) {
-                    found.set(registerEntityMetadata(clazz));
-                }
-            }
-        });
-        return found.get();
-    }
-
-    /**
-     * Extracts the real entity class of a {@code CrudPage} node from its live {@link NavigationNode#getElement()}
-     * (a {@link Page}), never from serialized client data.
-     */
-    private Class<?> crudPageEntityClass(NavigationNode node) {
-        if (node.getElement() instanceof Page page) {
-            return ObjectOperations.findClass(page.getPath());
-        }
-        return null;
+    /** The same pages the navigation tree reports with type {@code CrudPage}. */
+    private static boolean isCrudPage(Page page) {
+        return "CrudPage".equals(page.getClass().getSimpleName());
     }
 
     private EntityMetadata registerEntityMetadata(Class<?> clazz) {
@@ -514,14 +490,17 @@ public class ApplicationMetadataController {
     /**
      * Returns all view descriptors for a specific entity by its id.
      *
-     * @param id the entity id
+     * @param id     the entity id
+     * @param device a device ({@code smartphone}, {@code tablet}) to get its descriptors; without it, the screen ones
      * @return the list of {@link ViewDescriptor} objects
      */
     @GetMapping(value = "/entities/{id}/views", produces = "application/json")
-    public List<ViewDescriptor> getEntityViewDescriptors(@PathVariable String id) {
-        var entityMetadata = getEntityMetadata(id);
+    public List<ViewDescriptor> getEntityViewDescriptors(@PathVariable String id,
+                                                         @RequestParam(required = false) String device) {
+        // descriptors are the same for every user: no action has to be checked
+        var entityMetadata = cachedEntity(id);
         if (entityMetadata != null) {
-            return entityMetadata.getDescriptors().stream().map(ViewDescriptorMetadata::getDescriptor).toList();
+            return entityMetadata.descriptorsFor(device).stream().map(ViewDescriptorMetadata::getDescriptor).toList();
         }
         return null;
     }
@@ -529,15 +508,18 @@ public class ApplicationMetadataController {
     /**
      * Returns a specific view descriptor for an entity by its id and view ID.
      *
-     * @param id   the entity id
-     * @param view the view ID
+     * @param id     the entity id
+     * @param view   the view ID
+     * @param device a device to get its descriptor; without it, the screen one
      * @return the {@link ViewDescriptor} object
      */
     @GetMapping(value = "/entities/{id}/views/{view}", produces = "application/json")
-    public ViewDescriptor getEntityViewDescriptor(@PathVariable String id, @PathVariable String view) {
-        var entityMetadata = getEntityMetadata(id);
+    public ViewDescriptor getEntityViewDescriptor(@PathVariable String id, @PathVariable String view,
+                                                  @RequestParam(required = false) String device) {
+        // descriptors are the same for every user: no action has to be checked
+        var entityMetadata = cachedEntity(id);
         if (entityMetadata != null && entityMetadata.getDescriptors() != null) {
-            return entityMetadata.getDescriptors().stream()
+            return entityMetadata.descriptorsFor(device).stream()
                     .filter(d -> d.getView().equals(view))
                     .findFirst().map(ViewDescriptorMetadata::getDescriptor)
                     .orElse(null);

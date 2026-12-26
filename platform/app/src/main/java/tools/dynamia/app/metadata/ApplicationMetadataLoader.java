@@ -19,6 +19,7 @@ import tools.dynamia.integration.sterotypes.Service;
 import tools.dynamia.viewers.ViewDescriptor;
 import tools.dynamia.viewers.ViewDescriptorFactory;
 
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -140,7 +141,13 @@ public class ApplicationMetadataLoader {
             descriptors.add(viewDescriptorFactory.getDescriptor(entityClass, "table"));
             descriptors.add(viewDescriptorFactory.getDescriptor(entityClass, "crud"));
         }
-        entity.setDescriptors(descriptors.stream().map(ViewDescriptorMetadata::new).toList());
+        // the factory keeps them in a set: screen first, and of those the one it would answer with, so no client depends
+        // on the load order
+        entity.setDescriptors(descriptors.stream()
+                .sorted(Comparator.comparing((ViewDescriptor d) -> !"screen".equals(d.getDevice()))
+                        .thenComparing(d -> viewDescriptorFactory.findDescriptor(entityClass, d.getDevice(), d.getViewTypeName()) != d)
+                        .thenComparing(d -> d.getViewTypeName() + " " + d.getDevice() + " " + d.getId()))
+                .map(ViewDescriptorMetadata::new).toList());
 
         // every action: this metadata is cached for all users, and whoever serves it filters by restrictions
         List<Action> actions = loadEntityActions(entityClass, true);
