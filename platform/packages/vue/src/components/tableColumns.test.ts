@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { ViewDescriptor } from '@dynamia-tools/sdk';
@@ -68,5 +68,17 @@ describe('table columns', () => {
     expect(style('100px')).toContain('max-width: 100px');
     expect(style('100')).toContain('max-width: 100px');
     expect(style('30%')).toBeUndefined();
+  });
+
+  it('lets the clicks on a read-only checkbox reach its row', async () => {
+    const view = new VueTableView({ ...descriptor, fields: [{ name: 'active', label: 'Active', component: 'checkbox' }] } as unknown as ViewDescriptor);
+    await view.initialize();
+    view.setLoader(async () => ({ rows: [{ active: true }], pagination: null }));
+    await view.load();
+    const wrapper = mount(Table, { props: { view } });
+    await flushPromises();
+    // The field components load lazily
+    await vi.waitFor(() => wrapper.get('td input[type=checkbox]'));
+    expect(wrapper.get('td input[type=checkbox]').attributes('style')).toContain('pointer-events: none');
   });
 });

@@ -2,7 +2,7 @@
 <template>
   <span class="dynamia-colorbox">
     <span class="dynamia-colorbox-swatch" :style="{ backgroundColor: value || 'transparent' }" aria-hidden="true" />
-    <select :id="field.name" v-model="proxyValue" class="dynamia-colorbox-select" :disabled="readOnly">
+    <select :id="field.name" v-model="proxyValue" class="dynamia-colorbox-select" :disabled="readOnly" :style="readOnly ? 'pointer-events: none' : undefined">
       <option value="">{{ params?.['placeholder'] as string ?? '' }}</option>
       <option v-for="color in choices" :key="color" :value="color" :style="optionStyle(color)">{{ color }}</option>
     </select>

@@ -9,7 +9,7 @@
       type="button"
       class="dynamia-rating-star"
       :class="{ 'dynamia-rating-star-on': star <= stars }"
-      :disabled="readOnly"
+      :disabled="readOnly" :style="readOnly ? 'pointer-events: none' : undefined"
       :aria-label="`${star} / ${max}`"
       @click="select(star)"
     >{{ star <= stars ? '★' : '☆' }}</button>

@@ -6,7 +6,7 @@
   <select
     :id="field.name"
     v-model="proxyValue"
-    :disabled="readOnly"
+    :disabled="readOnly" :style="readOnly ? 'pointer-events: none' : undefined"
     :required="field.resolvedRequired"
     class="dynamia-combobox"
   >
