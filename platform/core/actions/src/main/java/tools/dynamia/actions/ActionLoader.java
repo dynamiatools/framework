@@ -141,7 +141,8 @@ public class ActionLoader<T extends Action> {
     /**
      * Configures custom attributes for the given action using the attributes map.
      * <p>
-     * Properties are set using BeanUtils and additional attributes are merged into the action's attribute map.
+     * Properties are set using BeanUtils and additional attributes are merged into the action's attribute map. The
+     * configured maps belong to a view descriptor, so the action never keeps or modifies them.
      * </p>
      *
      * @param action the action to configure
@@ -151,10 +152,12 @@ public class ActionLoader<T extends Action> {
         if (actionAttributes != null) {
             @SuppressWarnings("unchecked") Map<String, Object> params = (Map<String, Object>) actionAttributes.get(action.getId());
             if (params != null) {
-                ObjectOperations.setupBean(action, params);
-                if (params.get("attributes") != null && params.get("attributes") instanceof Map) {
-                    //noinspection unchecked
-                    action.getAttributes().putAll((Map) params.get("attributes"));
+                // "attributes" is not set as a property: the action would keep the descriptor's map and write into it
+                var properties = new HashMap<>(params);
+                var attributes = properties.remove("attributes");
+                ObjectOperations.setupBean(action, properties);
+                if (attributes instanceof Map) {
+                    action.getAttributes().putAll((Map<String, Object>) attributes);
                 }
             }
         }
