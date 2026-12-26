@@ -37,7 +37,7 @@ export class FieldResolver {
     }
 
     return fields
-      .filter(f => f.visible !== false)
+      .filter(f => FieldResolver._isShown(f))
       .map((field, index) => FieldResolver.resolveField(field, index, metadata, fieldGroupMap));
   }
 
@@ -64,13 +64,18 @@ export class FieldResolver {
       resolvedComponent: component,
       resolvedLabel: label,
       gridSpan: span,
-      resolvedVisible: field.visible !== false,
+      resolvedVisible: FieldResolver._isShown(field),
       resolvedRequired: field.required === true,
       rowIndex: 0,
       colIndex: index,
     };
     if (group !== undefined) resolved.group = group;
     return resolved;
+  }
+
+  /** A `subview` field is hidden only from the ZK form grid (a child list drawn as a tab): here it is shown. */
+  private static _isShown(field: ViewField): boolean {
+    return field.visible !== false || (field as { subview?: boolean }).subview === true;
   }
 
   private static _resolveComponent(field: ViewField, params: Record<string, unknown>): FieldComponent | string {

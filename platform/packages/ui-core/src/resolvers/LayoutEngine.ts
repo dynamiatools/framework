@@ -122,7 +122,9 @@ export class LayoutEngine {
     let currentWidth = 0;
 
     for (const field of fields) {
-      const span = Math.min(field.gridSpan, columns);
+      // A child list is a table: without an explicit span it takes the whole row
+      const fullRow = field.resolvedComponent.toLowerCase() === 'crudview' && field.params?.['span'] === undefined;
+      const span = fullRow ? columns : Math.min(field.gridSpan, columns);
       if (currentWidth + span > columns && currentRow.length > 0) {
         rows.push({ fields: currentRow });
         currentRow = [];
