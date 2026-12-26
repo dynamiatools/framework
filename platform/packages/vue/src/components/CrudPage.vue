@@ -33,12 +33,28 @@
       <template v-if="$slots['selection-actions']" #selection-actions="{ row }">
         <slot name="selection-actions" :row="row" />
       </template>
+      <template v-if="$slots['toolbar-end']" #toolbar-end="{ row }">
+        <slot name="toolbar-end" :row="row" />
+      </template>
+      <template v-if="$slots['menu-start']" #menu-start="{ row }">
+        <slot name="menu-start" :row="row" />
+      </template>
+      <template v-if="$slots['menu-end']" #menu-end="{ row }">
+        <slot name="menu-end" :row="row" />
+      </template>
+      <template v-if="$slots['form']" #form="form">
+        <slot name="form" v-bind="form" />
+      </template>
+      <template v-if="$slots['form-actions']" #form-actions="form">
+        <slot name="form-actions" v-bind="form" />
+      </template>
     </Crud>
   </div>
 </template>
 
 <script setup lang="ts">
-import { watch } from 'vue';
+import { provide, watch } from 'vue';
+import { DYNAMIA_CLIENT_KEY } from '../composables/useDynamiaClient.js';
 import type { NavigationNode, DynamiaClient, ActionMetadata } from '@dynamia-tools/sdk';
 import type { ActionExecutionErrorEvent, ActionExecutionEvent } from '@dynamia-tools/ui-core';
 import { useCrudPage } from '../composables/useCrudPage.js';
@@ -87,6 +103,9 @@ const emit = defineEmits<{
   /** Emitted when automatic action execution fails */
   'action-error': [event: ActionExecutionErrorEvent];
 }>();
+
+// the fields that call the server (pickers, child lists) use the client of the page
+provide(DYNAMIA_CLIENT_KEY, props.client);
 
 const { view, loading, error, reload } = useCrudPage({
   node: props.node,

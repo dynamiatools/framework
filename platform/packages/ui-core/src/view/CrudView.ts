@@ -5,7 +5,7 @@ import { View } from './View.js';
 import { ViewTypes } from './ViewType.js';
 import { FormView } from './FormView.js';
 import type { DataSetView } from './DataSetView.js';
-import { resolveDataSetView } from './DataSetViewRegistry.js';
+import { dataSetViewTypeOf, resolveDataSetView } from './DataSetViewRegistry.js';
 import type { TableView } from './TableView.js';
 import type { TreeView } from './TreeView.js';
 import type { CrudState, CrudMode } from '../types/state.js';
@@ -45,7 +45,7 @@ export class CrudView extends View {
     this.state = { loading: false, error: null, initialized: false, mode: 'list' };
     this.formView = new FormView(descriptor, entityMetadata);
     this.dataSetView = resolveDataSetView(
-      String(descriptor.params['dataSetViewType'] ?? 'table'),
+      dataSetViewTypeOf(descriptor),
       descriptor,
       entityMetadata,
     );
@@ -217,7 +217,7 @@ export class CrudView extends View {
    */
   async save(): Promise<void> {
     if (!this.formView.validate()) return;
-    const data = this.formView.getValue();
+    const data = this.formView.getSubmitValue();
     const mode = this.state.mode;
     if (this.saving) return;
     this.saving = true;

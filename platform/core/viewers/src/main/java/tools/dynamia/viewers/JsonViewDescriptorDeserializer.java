@@ -362,11 +362,12 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
      * @param entity the entity being patched
      * @param info   the collection property
      * @param node   the JSON value of the property
+     * @return whether the collection was written
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public static void applyCollectionPatch(Object entity, PropertyInfo info, JsonNode node) {
+    public static boolean applyCollectionPatch(Object entity, PropertyInfo info, JsonNode node) {
         if (!node.isArray() || !isManyToMany(info) || !DomainUtils.isEntity(info.getGenericType())) {
-            return;
+            return false;
         }
         Collection<Object> items = Set.class.isAssignableFrom(info.getType()) ? new LinkedHashSet<>() : new ArrayList<>();
         for (JsonNode item : node) {
@@ -379,6 +380,7 @@ public class JsonViewDescriptorDeserializer extends StdDeserializer<Object> {
             }
         }
         ObjectOperations.invokeSetMethod(entity, info, items);
+        return true;
     }
 
     private static boolean isManyToMany(PropertyInfo info) {

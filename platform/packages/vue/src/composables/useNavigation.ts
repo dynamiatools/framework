@@ -4,6 +4,7 @@ import { ref, computed, onMounted } from 'vue';
 import type { Ref, ComputedRef } from 'vue';
 import type { DynamiaClient, NavigationTree, NavigationNode } from '@dynamia-tools/sdk';
 import { findFirstPage, resolveActivePath } from '@dynamia-tools/ui-core';
+import { errorMessage } from '../utils/errorMessage.js';
 
 // Module-level cache (singleton, not Pinia)
 let _cachedTree: NavigationTree | null = null;
@@ -76,7 +77,7 @@ export function useNavigation(client: DynamiaClient, options: UseNavigationOptio
       tree.value = navTree;
       autoSelectFirstPage();
     } catch (e) {
-      error.value = String(e);
+      error.value = errorMessage(e);
     } finally {
       loading.value = false;
     }

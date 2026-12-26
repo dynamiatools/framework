@@ -31,6 +31,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import tools.dynamia.commons.StringPojoParser;
 import tools.dynamia.crud.CrudPage;
+import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.crud.cfg.ConfigPage;
 import tools.dynamia.domain.query.DataPaginator;
 import tools.dynamia.domain.services.CrudService;
@@ -44,6 +45,7 @@ import tools.dynamia.viewers.util.Viewers;
 import tools.jackson.core.JacksonException;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shared context for all REST navigation operation classes.
@@ -182,11 +184,15 @@ public class RestNavigationContext {
             RestNavigationQuerySupport.parseConditions(query, tableDescriptor);
         }
 
+        var restriction = CrudRuleSet.of(entityClass, page).restriction();
         Object result;
-        if (pageParams == null && (tableDescriptor == null || !tableDescriptor.getParams().containsKey("conditions"))) {
+        if (restriction == null && pageParams == null && (tableDescriptor == null || !tableDescriptor.getParams().containsKey("conditions"))) {
             result = crudService.find(entityClass, id);
         } else {
             query.and("e.id = " + id.longValue());
+            if (restriction != null) {
+                query.getQueryParameters().setRestriction(restriction);
+            }
             var found = crudService.executeQuery(query);
             result = found.isEmpty() ? null : found.getFirst();
         }
@@ -453,6 +459,16 @@ public class RestNavigationContext {
         private DataPaginator pageable;
 
         private String response;
+
+        /** Footer totals of the whole query by field name; omitted when the table declares none. */
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private Map<String, Object> totals;
+
+        /** @return the footer totals, or {@code null} */
+        public Map<String, Object> getTotals() { return totals; }
+
+        /** Sets the footer totals. */
+        public void setTotals(Map<String, Object> totals) { this.totals = totals; }
 
         /** Returns the status message. */
         public String getResponse() { return response; }

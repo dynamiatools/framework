@@ -58,7 +58,7 @@ export type { UseFormOptions } from './composables/useForm.js';
 export { useTable } from './composables/useTable.js';
 export type { UseTableOptions } from './composables/useTable.js';
 export { provideCrudOptions, useCrudOptions } from './composables/useCrudOptions.js';
-export type { CrudLabels, CrudOptions } from './composables/useCrudOptions.js';
+export type { CrudFormat, CrudLabels, CrudOptions } from './composables/useCrudOptions.js';
 export { useCrud } from './composables/useCrud.js';
 export type { UseCrudOptions } from './composables/useCrud.js';
 export { useCrudPage } from './composables/useCrudPage.js';
@@ -78,6 +78,9 @@ export { useInput } from './composables/useInput.js';
 export type { UseInputReturn } from './composables/useInput.js';
 export { useFormDialog } from './composables/useFormDialog.js';
 export type { UseFormDialogReturn } from './composables/useFormDialog.js';
+export { useChoice } from './composables/useChoice.js';
+export type { UseChoiceReturn } from './composables/useChoice.js';
+export type { ChoiceOptions, ChoiceRequest } from './actions/ChoiceManager.js';
 
 // ── Plugin ─────────────────────────────────────────────────────────────────
 export { DynamiaVue, registerDynamiaRenderers } from './plugin.js';
@@ -107,3 +110,4 @@ export { default as DynamiaConfirmHost } from './components/ConfirmHost.vue';
 export { default as DynamiaToastHost } from './components/ToastHost.vue';
 export { default as DynamiaPromptHost } from './components/PromptHost.vue';
 export { default as DynamiaFormDialogHost } from './components/FormDialogHost.vue';
+export { default as DynamiaChoiceHost } from './components/ChoiceHost.vue';

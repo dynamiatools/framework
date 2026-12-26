@@ -1,6 +1,6 @@
 import { defineComponent, h, ref, type PropType } from 'vue';
 import type { ActionMetadata } from '@dynamia-tools/sdk';
-import { CrudView, resolveIconClass, type View, type ActionTriggerPayload } from '@dynamia-tools/ui-core';
+import { CrudView, TableView, TreeView, resolveIconClass, type View, type ActionTriggerPayload } from '@dynamia-tools/ui-core';
 
 /**
  * Search box of the CRUD: renderer `find` of `FindAction`. Submitting it (Enter or the button) triggers the action with the
@@ -18,7 +18,8 @@ export const VueFindActionRenderer = defineComponent({
     trigger: (_payload?: ActionTriggerPayload) => true,
   },
   setup(props, { emit }) {
-    const initial = props.view instanceof CrudView ? props.view.tableView?.getSearchQuery() : '';
+    const dataSet = props.view instanceof CrudView ? props.view.dataSetView : null;
+    const initial = dataSet instanceof TreeView || dataSet instanceof TableView ? dataSet.getSearchQuery() : '';
     const text = ref(initial ?? '');
     const submit = () => emit('trigger', { request: { data: text.value.trim() } });
 

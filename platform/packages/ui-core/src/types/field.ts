@@ -33,7 +33,12 @@ export const FieldComponent = {
     EnumIconImage: 'enumiconimage',
     PrinterCombobox: 'printercombobox',
     ProviderMultiPickerbox: 'providermultipickerbox',
+    ProviderPickerbox: 'providerpickerbox',
+    Multipickerbox: 'multipickerbox',
+    Viewer: 'viewer',
     Textareabox: 'textareabox',
+    /** A colour chosen from a list, as the ZK `Colorbox` */
+    Colorbox: 'colorbox',
     HtmlEditor: 'htmleditor',
     ColorPicker: 'colorpicker',
     NumberRangeBox: 'numberrangebox',

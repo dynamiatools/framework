@@ -1,9 +1,12 @@
 package tools.dynamia.navigation;
 
+import tools.dynamia.commons.logger.LoggingService;
+
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class NavigationTree implements Serializable {
 
@@ -91,6 +94,67 @@ public class NavigationTree implements Serializable {
         } catch (Exception e) {
             return new NavigationTree(List.of(new NavigationNode("error", "Invalid Navigation Tree", null)));
         }
+    }
+
+    /**
+     * Finds one page of the tree {@link #buildDefault()} would build, checking access only for that page and its
+     * ancestors instead of for every page of the application. The result is the first page, in tree order, that the
+     * matcher accepts and the current user can see: the page, its groups and its module are visible and allowed.
+     *
+     * @param matcher cheap test of the wanted page, run before any access check
+     * @param mayContain given the virtual path of a module or page group, false if the wanted page cannot be inside it
+     * @return the page, or {@code null} if the tree would not have it
+     */
+    public static Page findDefaultPage(Predicate<Page> matcher, Predicate<String> mayContain) {
+        try {
+            var builder = new DefaultNavigationBuilder();
+            List<Module> modules = new ArrayList<>(ModuleContainer.getInstance().getModules());
+            modules.sort(new ModuleComparator());
+            for (Module module : modules) {
+                if (module.isVisible() && mayContain.test(module.getVirtualPath())) {
+                    Predicate<Page> visible = page -> matcher.test(page)
+                            && NavigationRestrictions.allowAccess(module) && builder.hasPagesWithAccess(module)
+                            && NavigationRestrictions.allowAccess(page) && page.isVisible();
+                    Page found = findPage(module.getDefaultPageGroup(), visible);
+                    for (PageGroup group : module.getPageGroups()) {
+                        if (found != null) {
+                            break;
+                        }
+                        found = findInGroup(group, visible, mayContain);
+                    }
+                    if (found != null) {
+                        return found;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // as buildDefault(): navigation that cannot be built gives no page
+            LoggingService.get(NavigationTree.class).warn("Cannot look up a navigation page: " + e.getMessage());
+        }
+        return null;
+    }
+
+    private static Page findInGroup(PageGroup group, Predicate<Page> matcher, Predicate<String> mayContain) {
+        // the access check comes before getPages(): a dynamic group may be expensive to list
+        if (!mayContain.test(group.getVirtualPath()) || !NavigationRestrictions.allowAccess(group) || !group.isVisible()) {
+            return null;
+        }
+        for (PageGroup subgroup : group.getPageGroups()) {
+            Page found = findInGroup(subgroup, matcher, mayContain);
+            if (found != null) {
+                return found;
+            }
+        }
+        return findPage(group, matcher);
+    }
+
+    private static Page findPage(PageGroup group, Predicate<Page> matcher) {
+        for (Page page : group.getPages()) {
+            if (matcher.test(page)) {
+                return page;
+            }
+        }
+        return null;
     }
 
 }

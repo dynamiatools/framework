@@ -1,5 +1,5 @@
 import type { HttpClient } from '../http.js';
-import type { CrudListResult, CrudQueryParams, CrudRawResponse, QuerySpec } from './types.js';
+import type { CrudFilter, CrudListResult, CrudQueryParams, CrudRawResponse, QuerySpec } from './types.js';
 
 /**
  * CRUD operations for a single CrudPage resource (navigation-based endpoints).
@@ -18,6 +18,18 @@ export interface CrudOperations {
 export interface CrudContext<T = unknown> {
   operations: CrudOperations;
   defaults?: Partial<T>;
+  /** Filters the list starts with (field to value); the user may change or clear them */
+  filters?: Record<string, string | number | boolean>;
+  /** Choices of the fields the server fills (field to options) */
+  options?: Record<string, Array<{ value: unknown; label: string }>>;
+}
+
+/** A record of a tree CRUD, as `GET /_tree` sends it. */
+export interface CrudTreeNode {
+  id: string;
+  label: string;
+  /** Values of the fields of the `tree` view, as the rows of a list; absent without that view */
+  data?: Record<string, unknown>;
 }
 
 export class CrudResourceApi<T = unknown> {
@@ -74,9 +86,28 @@ export class CrudResourceApi<T = unknown> {
     return this.http.get<CrudContext<T>>(`${this.basePath}/_context`);
   }
 
-  /** POST /api/{path} — Create */
-  create(entity: Partial<T>): Promise<T> {
-    return this.http.post<T>(this.basePath, entity);
+  /**
+   * GET /api/{path}/_tree — the roots of a tree CRUD, or the children of the record of `parent`. With `search` (and no
+   * parent) every record of any level that matches, as a flat list; `filters` (the advanced search) do the same, and both
+   * combine.
+   */
+  async tree(parent?: string | number, options: { search?: string; filters?: CrudFilter[] | undefined } = {}): Promise<CrudTreeNode[]> {
+    const params = {
+      ...(parent === undefined ? {} : { parent }),
+      ...(options.search ? { _q: options.search } : {}),
+      ...(options.filters?.length ? { _filters: JSON.stringify({ filters: options.filters }) } : {}),
+    };
+    const raw = await this.http.get<{ data?: CrudTreeNode[] }>(
+      `${this.basePath}/_tree`,
+      Object.keys(params).length > 0 ? params : undefined,
+    );
+    return raw.data ?? [];
+  }
+
+  /** POST /api/{path} — Create. In a tree CRUD `parent` is the id of the record the new one goes under. */
+  create(entity: Partial<T>, options: { parent?: string | number } = {}): Promise<T> {
+    const query = options.parent === undefined ? '' : `?parent=${encodeURIComponent(options.parent)}`;
+    return this.http.post<T>(`${this.basePath}${query}`, entity);
   }
 
   /** PUT /api/{path}/{id} — Full update */
@@ -114,5 +145,6 @@ function normaliseCrudResponse<T>(raw: CrudRawResponse<T> | CrudListResult<T>): 
     page: p?.page ?? 1,
     pageSize: p?.pageSize ?? (r.data?.length ?? 0),
     totalPages: p?.pagesNumber ?? 1,
+    ...(r.totals ? { totals: r.totals } : {}),
   };
 }

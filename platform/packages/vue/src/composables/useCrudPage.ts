@@ -3,8 +3,8 @@
 import { useCrudOptions } from './useCrudOptions.js';
 import { ref, shallowRef, onMounted } from 'vue';
 import type { Ref } from 'vue';
-import type { ActionMetadata, NavigationNode, DynamiaClient } from '@dynamia-tools/sdk';
-import type { TreeNode } from '@dynamia-tools/ui-core';
+import { DynamiaApiError } from '@dynamia-tools/sdk';
+import type { ActionMetadata, NavigationNode, DynamiaClient, ViewDescriptor } from '@dynamia-tools/sdk';
 import { ClientActionRegistry, CrudPageResolver } from '@dynamia-tools/ui-core';
 import { VueCrudView } from '../views/VueCrudView.js';
 import { confirmManager } from '@dynamia-tools/ui-core';
@@ -12,9 +12,12 @@ import { useConfirm } from './useConfirm.js';
 import { useToast } from './useToast.js';
 import { useInput } from './useInput.js';
 import { useFormDialog } from './useFormDialog.js';
+import { useChoice } from './useChoice.js';
 import { isCreateCrudAction, isDeleteCrudAction, isEditCrudAction } from '../actions/crudActionUtils.js';
 import { dispatchCrudDelete, dispatchCrudSave } from '../actions/crudActionDispatch.js';
+import { mergePageActions } from '../actions/pageActions.js';
 import { toQuerySpec, toRestQuery } from '../actions/crudQuery.js';
+import { errorMessage } from '../utils/errorMessage.js';
 
 // An export reads at most 20 000 records
 const EXPORT_PAGE_SIZE = 200;
@@ -27,7 +30,8 @@ export interface UseCrudPageOptions {
   /** DynamiaClient instance used for all API calls */
   client: DynamiaClient;
   /**
-   * Whether save and delete go through the entity's server actions when it has them (default). With `false` they always use
+   * Whether save and delete go through the server actions when there are any (default): those of the page
+   * (`/apps/api/metadata/pages/actions`), or the entity's on a server without that endpoint. With `false` they always use
    * the REST CRUD resource of the page, which applies the page permissions; delete asks for confirmation here.
    */
   useServerActions?: boolean;
@@ -71,6 +75,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
   const { show: showToast } = useToast();
   const { prompt } = useInput();
   const { showForm: showFormDialog } = useFormDialog();
+  const { choose, pickEntity } = useChoice();
 
   const { labels } = useCrudOptions();
   const loading: Ref<boolean> = ref(false);
@@ -96,17 +101,16 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const dataSetDescriptor =
         (context as { dataSetDescriptor?: typeof context.descriptor }).dataSetDescriptor
         ?? context.descriptor;
-      // Without server actions only the actions this client runs itself are offered.
+      // Without server actions only the actions this client runs itself are offered. With them, the ones of the page
+      // replace the entity's; a server without that endpoint (404) keeps the entity metadata.
+      const pageActions = options.useServerActions === false
+        ? null
+        : await loadPageActions(client, context.virtualPath);
       const viewMetadata = options.useServerActions === false
         ? { ...context.entityMetadata, actions: (context.entityMetadata.actions ?? []).filter(isLocalCrudAction) }
-        : context.entityMetadata;
-      const crudView = new VueCrudView(
-        context.descriptor,
-        viewMetadata,
-        context.formDescriptor,
-        dataSetDescriptor,
-      );
-
+        : pageActions
+          ? { ...context.entityMetadata, actions: mergePageActions(context.entityMetadata.actions ?? [], pageActions) }
+          : context.entityMetadata;
       // 3. CRUD resource API bound to the node's virtual path
       const api = client.crud(context.virtualPath);
 
@@ -114,8 +118,20 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const formContext = await Promise.resolve()
         .then(() => api.context())
         .catch(() => null);
+
+      const crudView = new VueCrudView(
+        context.descriptor,
+        viewMetadata,
+        withOptions(context.formDescriptor, formContext?.options),
+        dataSetDescriptor,
+      );
+      if (pageActions) {
+        crudView.pageActions = { page: context.virtualPath, ids: new Set(pageActions.map(action => action.id)) };
+      }
+
       if (formContext?.operations) crudView.operations.value = formContext.operations;
       crudView.defaults = (formContext?.defaults ?? {}) as Record<string, unknown>;
+      crudView.filtersDescriptor = context.filtersDescriptor ?? null;
 
       // The list rows carry only the table columns: load the complete entity when editing starts.
       crudView.setEntityLoader(async (row) => {
@@ -131,22 +147,26 @@ export function useCrudPage(options: UseCrudPageOptions) {
         return spec ? api.find(spec) : api.findAll(toRestQuery(params));
       };
 
+      // Every record of the list endpoint, with the page restrictions of the server
+      const listAll = async (params: Record<string, unknown>) => {
+        const rows: unknown[] = [];
+        for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
+          const result = await loadList({ ...params, page, size: EXPORT_PAGE_SIZE });
+          rows.push(...result.content);
+          if (page >= result.totalPages) break;
+        }
+        return rows;
+      };
+
       if (crudView.tableView) {
         let lastParams: Record<string, unknown> = {};
-        crudView.exportRows = async () => {
-          const rows: unknown[] = [];
-          for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
-            const result = await loadList({ ...lastParams, page, size: EXPORT_PAGE_SIZE });
-            rows.push(...result.content);
-            if (page >= result.totalPages) break;
-          }
-          return rows;
-        };
+        crudView.exportRows = () => listAll(lastParams);
         crudView.tableView.setLoader(async (params) => {
           lastParams = params;
           const result = await loadList(params);
           return {
             rows: result.content,
+            totals: result.totals,
             pagination: {
               page: result.page,
               pageSize: result.pageSize,
@@ -157,12 +177,27 @@ export function useCrudPage(options: UseCrudPageOptions) {
           };
         });
       } else if (crudView.treeView) {
-        crudView.treeView.setLoader(async (params) => {
-          const result = await loadList(params);
-          return {
-            nodes: mapCrudRowsToTreeNodes(result.content, context.descriptor),
-          };
+        const tree = crudView.treeView;
+        // A tree lists every record in pages of the list, not node by node; a search is what the tree already answers,
+        // flat and in one request
+        const matches = (search: string | undefined, filters: Record<string, unknown> = {}) => ({
+          ...(search ? { search } : {}),
+          ...(Object.keys(filters).length > 0 ? { filters: toQuerySpec(filters, fieldClassOf)?.filters } : {}),
         });
+        crudView.exportRows = async () => {
+          const search = tree.searchQuery.value;
+          if (!search && Object.keys(tree.getFilters()).length === 0) return listAll({});
+          return (await api.tree(undefined, matches(search, tree.getFilters())))
+            .slice(0, EXPORT_PAGE_SIZE * EXPORT_MAX_PAGES)
+            .map(node => node.data ?? {});
+        };
+        tree.setBranchLoader(async (parentId, search, filters) =>
+          (await api.tree(parentId, matches(search, filters))).map(({ id, label, data }) => ({
+            id,
+            label,
+            // numeric like the id of the full record, which replaces it in the form
+            data: { id: /^\d+$/.test(id) ? Number(id) : id, ...data },
+          })));
       }
 
       // 5. Wire save handler (create or update) — action-aware: if the entity has a registered
@@ -174,23 +209,31 @@ export function useCrudPage(options: UseCrudPageOptions) {
       const dispatchCtx = {
         client,
         api,
-        entityMetadata: options.useServerActions === false ? null : context.entityMetadata,
+        entityMetadata: options.useServerActions === false ? null : viewMetadata,
+        ...(pageActions ? { page: context.virtualPath } : {}),
         entityClass: context.entityClass,
-        handlers: { confirm, showToast, prompt, showFormDialog },
+        handlers: { confirm, showToast, prompt, showFormDialog, choose, pickEntity },
       };
       crudView.setSaver(async (mode, data) => {
         crudView.errorMessage.value = null;
+        const parent = mode === 'create' ? crudView.newParent.value : null;
+        // unless the user chose another parent in the form, or none
+        const chosen = data[crudView.parentName];
+        const underParent = parent && (chosen === undefined
+          || String((chosen as { id?: unknown } | null)?.id ?? chosen) === parent.id);
         try {
-          crudView.lastSaved = await dispatchCrudSave(dispatchCtx, mode === 'create' ? 'create' : 'edit', data);
+          crudView.lastSaved = await dispatchCrudSave(
+            dispatchCtx, mode === 'create' ? 'create' : 'edit', data, underParent ? parent.id : undefined);
         } catch (e) {
           showServerFieldError(crudView, e);
           throw e;
         }
         // The entity is already saved: a failed reload must not look like a failed save.
+        if (underParent) crudView.treeView?.keepExpanded(parent);
         try {
           await crudView.dataSetView.load();
         } catch (e) {
-          crudView.errorMessage.value = String(e);
+          crudView.errorMessage.value = errorMessage(e);
         }
       });
 
@@ -204,13 +247,14 @@ export function useCrudPage(options: UseCrudPageOptions) {
             && !(await confirmManager.confirm({
               message: options.confirmDeleteMessage ?? 'Delete this record?', confirmLabel: labels.yes, cancelLabel: labels.no,
             }))) return;
+          crudView.errorMessage.value = null;
           crudView.isLoading.value = true;
           try {
             if (id == null) throw new Error(`Cannot delete entity: "id" field is missing`);
             await dispatchCrudDelete(dispatchCtx, id);
             await crudView.dataSetView.load();
           } catch (e) {
-            crudView.errorMessage.value = String(e);
+            crudView.errorMessage.value = errorMessage(e);
           } finally {
             crudView.isLoading.value = false;
           }
@@ -218,13 +262,17 @@ export function useCrudPage(options: UseCrudPageOptions) {
         void remove();
       });
 
-      // 7. Initialize and load first page
+      // 7. Initialize and load first page, with the filters the page starts with
       await crudView.initialize();
-      await crudView.dataSetView.load();
+      if (crudView.tableView && formContext?.filters) {
+        await crudView.tableView.setFilters(formContext.filters);
+      } else {
+        await crudView.dataSetView.load();
+      }
 
       view.value = crudView;
     } catch (e) {
-      error.value = String(e);
+      error.value = errorMessage(e);
     } finally {
       loading.value = false;
     }
@@ -254,6 +302,16 @@ export function useCrudPage(options: UseCrudPageOptions) {
   };
 }
 
+/** The actions of the page, or `null` when the server does not publish them (404). */
+async function loadPageActions(client: DynamiaClient, page: string): Promise<ActionMetadata[] | null> {
+  try {
+    return await client.actions.listPage(page);
+  } catch (e) {
+    if (e instanceof DynamiaApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
 function isLocalCrudAction(action: ActionMetadata): boolean {
   return isCreateCrudAction(action) || isEditCrudAction(action) || isDeleteCrudAction(action)
     || action.renderer === 'find' || action.renderer === 'filters'
@@ -270,34 +328,12 @@ function showServerFieldError(view: VueCrudView, error: unknown): void {
   }
 }
 
-function mapCrudRowsToTreeNodes(rows: unknown[], descriptor: { params?: Record<string, unknown> }): TreeNode[] {
-  const parentFieldName = String(descriptor.params?.['parentName'] ?? 'parentId');
-  const labelFieldName = String(descriptor.params?.['labelName'] ?? 'name');
-
-  return rows
-    .filter((row): row is Record<string, unknown> => !!row && typeof row === 'object')
-    .map((row, index) => {
-      const idValue = row['id'] ?? index;
-      const labelValue = row[labelFieldName] ?? row['label'] ?? row['title'] ?? row['id'] ?? `Node ${index + 1}`;
-      const parentValue = row[parentFieldName];
-      const parentId = extractParentId(parentValue);
-
-      return {
-        id: String(idValue),
-        label: String(labelValue),
-        ...(parentId ? { parentId } : {}),
-        data: row,
-      };
-    });
+/** The form descriptor with the choices the server publishes for its fields. */
+function withOptions(descriptor: ViewDescriptor, options: Record<string, unknown> | undefined): ViewDescriptor {
+  if (!options) return descriptor;
+  return {
+    ...descriptor,
+    fields: descriptor.fields.map(field =>
+      options[field.name] ? { ...field, params: { ...field.params, options: options[field.name] } } : field),
+  };
 }
-
-function extractParentId(parentValue: unknown): string | undefined {
-  if (parentValue == null) return undefined;
-  if (typeof parentValue === 'object') {
-    const parentRecord = parentValue as Record<string, unknown>;
-    const id = parentRecord['id'];
-    return id != null ? String(id) : undefined;
-  }
-  return String(parentValue);
-}
-

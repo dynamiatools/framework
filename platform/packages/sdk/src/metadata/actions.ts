@@ -7,6 +7,11 @@ export interface ExecuteActionOptions {
    * (see `EntityMetadata.id`), not a fully-qualified Java class name.
    */
   className?: string | null;
+  /**
+   * Virtual path of the CrudPage the action runs on. When set, the action goes to the page endpoint (which applies the
+   * permissions and the scope of that page) instead of the global or entity one.
+   */
+  page?: string | null;
 }
 
 /**
@@ -49,14 +54,44 @@ export class ActionsApi {
   }
 
   /**
+   * GET /apps/api/metadata/pages/actions?page={page}
+   * The remote actions of the entity of a CrudPage that the current user may run on that page.
+   *
+   * @param page - virtual path of the CrudPage (`NavigationNode.internalPath`).
+   * @throws DynamiaApiError 403 if the page is not allowed, 404 if it does not exist (or the server is older).
+   */
+  listPage(page: string): Promise<ActionMetadata[]> {
+    return this.http.get<ActionMetadata[]>('/apps/api/metadata/pages/actions', { page });
+  }
+
+  /**
+   * POST /apps/api/metadata/pages/actions/{action}?page={page}
+   * Execute an action of a CrudPage.
+   *
+   * @param page - virtual path of the CrudPage. It only travels in the URL, never in the body.
+   * @throws DynamiaApiError 403 page or action not allowed, 404 page, action or record not found in the page,
+   *   409 not applicable to the state, 422 validation error.
+   */
+  executePage(page: string, action: string, request?: ActionExecutionRequest): Promise<ActionExecutionResponse> {
+    return this.http.post<ActionExecutionResponse>(
+      `/apps/api/metadata/pages/actions/${encodeURIComponent(action)}?page=${encodeURIComponent(page)}`,
+      request ?? {},
+    );
+  }
+
+  /**
    * Execute an action from metadata, automatically choosing the global or
-   * entity-scoped endpoint.
+   * entity-scoped endpoint, or the page endpoint when `options.page` is set.
    */
   execute(
     action: string | ActionMetadata,
     request?: ActionExecutionRequest,
     options?: ExecuteActionOptions,
   ): Promise<ActionExecutionResponse> {
+    if (options?.page) {
+      return this.executePage(options.page, typeof action === 'string' ? action : action.id, request);
+    }
+
     if (typeof action === 'string') {
       return this.executeGlobal(action, request);
     }

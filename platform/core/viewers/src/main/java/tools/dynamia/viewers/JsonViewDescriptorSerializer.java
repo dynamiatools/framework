@@ -32,6 +32,7 @@ import tools.dynamia.domain.EntityReferenceRepository;
 import tools.dynamia.domain.Reference;
 import tools.dynamia.domain.query.QueryParameters;
 import tools.dynamia.domain.util.DomainUtils;
+import tools.dynamia.viewers.impl.DefaultViewDescriptor;
 import tools.dynamia.viewers.util.Viewers;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.SerializationContext;
@@ -43,6 +44,7 @@ import java.math.BigDecimal;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.temporal.TemporalAccessor;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -185,8 +187,12 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
             }
         }
 
-        // Recurse into sub-groups
+        // Recurse into sub-groups, whose names are relative to the bean of this level
+        Object nested = hasSubGroups ? readNested(value, rootName) : null;
         for (Map.Entry<String, List<Field>> sub : subGroups.entrySet()) {
+            if (nested == null) {
+                break;
+            }
             // Re-root the field names so the next level sees them starting from sub.getKey()
             String nextRoot = sub.getKey();
             List<Field> subFields = sub.getValue().stream()
@@ -196,10 +202,19 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
                         return new PathAliasField(f, trimmed);
                     })
                     .collect(java.util.stream.Collectors.toList());
-            serializePathGroup(nextRoot, subFields, value, pathSoFar, gen);
+            serializePathGroup(nextRoot, subFields, nested, pathSoFar, gen);
         }
 
         gen.writeEndObject();
+    }
+
+    private static Object readNested(Object value, String name) {
+        try {
+            return ObjectOperations.invokeGetMethod(value, name);
+        } catch (Exception e) {
+            LOGGER.warn("Cannot read path " + name + " to write it as json: " + e.getMessage());
+            return null;
+        }
     }
 
     /** Overload used by the top-level serialize() method — starts pathSoFar as empty. */
@@ -243,6 +258,8 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
         Collection<?> collection = null;
         try {
             collection = (Collection<?>) ObjectOperations.invokeGetMethod(value, field.getName());
+            // a new record has no detail to read, and querying with an unsaved owner fails the whole document
+            if (collection == null && DomainUtils.findEntityId(value) == null) return;
             // trigger lazy-loading check: if it throws, we fall back below
             int size = collection.size();
             if (size == 0) return;
@@ -257,7 +274,10 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
 
         if (collection != null && !collection.isEmpty()) {
             gen.writeArrayPropertyStart(field.getName());
-            ViewDescriptor collectionDescriptor = getFieldViewDescriptor(fieldInfo.getGenericType());
+            // the records of a master-detail form are edited from this response: they carry their form fields too
+            ViewDescriptor collectionDescriptor = "crudview".equalsIgnoreCase(field.getComponent())
+                    ? getChildViewDescriptor(fieldInfo.getGenericType())
+                    : getFieldViewDescriptor(fieldInfo.getGenericType());
             JsonViewDescriptorSerializer collectionSerializer = new JsonViewDescriptorSerializer(collectionDescriptor);
             for (Object item : collection) {
                 collectionSerializer.serialize(item, gen, provider);
@@ -371,6 +391,29 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
 
     }
 
+    /**
+     * The fields of the list of the records of a master-detail collection plus those of their form, which is what a client
+     * edits and sends back. The property pointing back to the owner is left out: it is the record being written.
+     */
+    private ViewDescriptor getChildViewDescriptor(Class<?> type) {
+        ViewDescriptor form = Viewers.findViewDescriptor(type, "json-form");
+        if (form == null) {
+            form = Viewers.getViewDescriptor(type, "form");
+        }
+        var merged = new DefaultViewDescriptor(type, "json-form", false);
+        Class<?> ownerType = viewDescriptor.getBeanClass();
+        for (ViewDescriptor source : new ViewDescriptor[]{form, getFieldViewDescriptor(type)}) {
+            if (source != null) {
+                Viewers.getFields(source).stream()
+                        .filter(field -> merged.getField(field.getName()) == null)
+                        .filter(field -> field.getPropertyInfo() == null || !field.getPropertyInfo().getType().isAssignableFrom(ownerType)
+                                || field.getPropertyInfo().getType() == Object.class)
+                        .forEach(field -> merged.addField(field.clone()));
+            }
+        }
+        return merged;
+    }
+
     private ViewDescriptor getFieldViewDescriptor(Class<?> clazz) {
         return DESCRIPTOR_CACHE.computeIfAbsent(clazz, type -> {
             ViewDescriptor descriptor = Viewers.findViewDescriptor(type, "json");
@@ -409,8 +452,30 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
             gen.writeStringProperty(fieldName, constant.name());
         } else if (DomainUtils.isEntity(fieldValue)) {
             writeEntity(gen, fieldName, fieldValue);
+        } else if (fieldValue != null && isLazyProxy(fieldValue)) {
+            writeLazyEntity(gen, fieldName, fieldValue);
         } else if (fieldValue != null) {
             gen.writePOJOProperty(fieldName, fieldValue);
+        }
+    }
+
+    /** A lazy reference of JPA: a subclass of its entity, told apart by its interface to not depend on the provider. */
+    private static boolean isLazyProxy(Object value) {
+        return Arrays.stream(value.getClass().getInterfaces())
+                .anyMatch(type -> "org.hibernate.proxy.HibernateProxy".equals(type.getName()));
+    }
+
+    /**
+     * Writes a lazy reference like any other entity. The record is loaded by its id, which the proxy knows, because the
+     * proxy itself cannot be read once its session is over.
+     */
+    private void writeLazyEntity(JsonGenerator gen, String fieldName, Object proxy) {
+        Object entity = DomainUtils.lookupCrudService()
+                .find(proxy.getClass().getSuperclass(), DomainUtils.findEntityId(proxy));
+        if (entity != null) {
+            writeEntity(gen, fieldName, entity);
+        } else {
+            gen.writeNullProperty(fieldName);
         }
     }
 
@@ -420,8 +485,9 @@ public class JsonViewDescriptorSerializer extends StdSerializer<Object> {
     }
 
     private void writeEntity(JsonGenerator gen, String fieldName, Object entity) {
+        // null for the last step of a path such as `account.bank`, which is not a field by itself
         Field field = viewDescriptor.getField(fieldName);
-        if (field.getParams().get("include") == Boolean.TRUE) {
+        if (field != null && field.getParams().get("include") == Boolean.TRUE) {
             gen.writeName(fieldName);
             ViewDescriptor fieldDescritor = getFieldViewDescriptor(field.getFieldClass());
             JsonViewDescriptorSerializer serializer = new JsonViewDescriptorSerializer(fieldDescritor);

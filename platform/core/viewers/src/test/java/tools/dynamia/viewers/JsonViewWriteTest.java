@@ -105,6 +105,99 @@ class JsonViewWriteTest {
         return view.getValue();
     }
 
+    public static class Line extends tools.dynamia.domain.AbstractEntity<Long> {
+        private Long id;
+
+        @Override
+        public Long getId() { return id; }
+        @Override
+        public void setId(Long id) { this.id = id; }
+    }
+
+    public static class Catalog {
+        private Long id;
+        private boolean active = true;
+        private java.util.List<Line> lines; // no initial value
+
+        public Long getId() { return id; }
+        public void setId(Long id) { this.id = id; }
+        public boolean isActive() { return active; }
+        public void setActive(boolean active) { this.active = active; }
+        public java.util.List<Line> getLines() { return lines; }
+        public void setLines(java.util.List<Line> lines) { this.lines = lines; }
+    }
+
+    @Test
+    void aNewRecordWithAnUnsetEntityCollectionKeepsItsDefaultsAndAnExplicitFalse() {
+        var container = new SimpleObjectContainer();
+        // Line is an entity: an unreadable collection of them is looked up in the database
+        container.addObject("entities", java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class[]{tools.dynamia.domain.EntityUtilsProvider.class},
+                (proxy, method, args) -> method.getName().equals("isEntity") ? (Object) (args[0] == Line.class)
+                        : method.getReturnType() == boolean.class ? false : null));
+        Containers.get().installObjectContainer(container);
+        String json;
+        var catalog = viewDescriptor("form", Catalog.class).autofields(false).fields(field("active"), field("lines")).build();
+        try {
+            json = new JsonView<>(new Catalog(), catalog).renderJson();
+        } finally {
+            Containers.get().removeAllContainers();
+        }
+
+        assertTrue(json.replace(" ", "").contains("\"active\":true"), json);
+        assertFalse(json.contains("lines"), json);
+        var view = new JsonView<Catalog>(catalog);
+        view.parse("{\"active\":false}");
+        assertFalse(view.getValue().isActive());
+    }
+
+    public static class Bank extends tools.dynamia.domain.AbstractEntity<Long> {
+        @Override
+        public Long getId() { return 7L; }
+        @Override
+        public void setId(Long id) { }
+        public String getCity() { return "Cali"; }
+        @Override
+        public String toString() { return "First Bank"; }
+    }
+
+    public static class Account {
+        public Bank getBank() { return new Bank(); }
+        public String getNumber() { return "123"; }
+    }
+
+    public static class Payment {
+        private Account account = new Account();
+        public Account getAccount() { return account; }
+        public void setAccount(Account account) { this.account = account; }
+    }
+
+    @Test
+    void aReferenceAndADeepValueReachedByPathAreWritten() {
+        var container = new SimpleObjectContainer();
+        container.addObject("entities", java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class[]{tools.dynamia.domain.EntityUtilsProvider.class},
+                (proxy, method, args) -> method.getName().equals("isEntity") ? (Object) (args[0] instanceof Bank || args[0] == Bank.class)
+                        : method.getReturnType() == boolean.class ? false : null));
+        Containers.get().installObjectContainer(container);
+        try {
+            var payments = viewDescriptor("table", Payment.class).autofields(false)
+                    .fields(field("account.bank"), field("account.number")).build();
+            var json = new JsonView<>(new Payment(), payments).renderJson();
+            assertTrue(json.contains("First Bank"), json);
+            assertTrue(json.contains("123"), json);
+
+            var cities = viewDescriptor("table", Payment.class).autofields(false).fields(field("account.bank.city")).build();
+            json = new JsonView<>(new Payment(), cities).renderJson();
+            assertTrue(json.contains("Cali"), json);
+            var empty = new Payment();
+            empty.setAccount(null);
+            assertFalse(new JsonView<>(empty, cities).renderJson().contains("Cali"));
+        } finally {
+            Containers.get().removeAllContainers();
+        }
+    }
+
     @Test
     void datesAndEnumsSurviveARoundTrip() {
         var original = parse("{\"birthDate\":\"1990-05-17\",\"entryDate\":\"2024-02-01T08:30:00\",\"contract\":\"OPEN\"}");

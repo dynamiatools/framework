@@ -2,8 +2,13 @@ package tools.dynamia.crud.headless;
 
 import tools.dynamia.commons.BeanSorter;
 import tools.dynamia.commons.Callback;
+import tools.dynamia.actions.replay.ReplayTransactions;
 import tools.dynamia.commons.ClassMessages;
+import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.CrudControllerAPI;
+import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.crud.CrudTrees;
+import tools.dynamia.navigation.RemoteActionContext;
 import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.query.DataPaginator;
 import tools.dynamia.domain.query.QueryParameters;
@@ -13,6 +18,7 @@ import tools.dynamia.ui.MessageType;
 import tools.dynamia.ui.UIMessages;
 import tools.dynamia.domain.query.DataSet;
 
+import java.io.Serializable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,9 +52,51 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
     private Callback onSaveCallback;
     private final Map<String, Object> parameters = new HashMap<>();
 
+    private final CrudRuleSet rules;
+    /** The record whose {@code checkEdit} already ran on its stored state. */
+    private Object editChecked;
+
     public HeadlessCrudController(Class<E> entityClass, CrudService crudService) {
         this.entityClass = entityClass;
         this.crudService = crudService;
+        this.rules = CrudRuleSet.of(entityClass, RemoteActionContext.currentPage());
+    }
+
+    CrudRuleSet rules() {
+        return rules;
+    }
+
+    private ChildRecords children;
+    private ChildRecords.Access childAccess;
+
+    /** Child records to write with the next save. */
+    void setChildren(ChildRecords children, ChildRecords.Access access) {
+        this.children = children;
+        this.childAccess = access;
+    }
+
+    /** @return whether there are child records that no save has written */
+    boolean hasUnsavedChildren() {
+        return children != null;
+    }
+
+    /** Runs {@code checkEdit} on a record that is about to be changed. */
+    void checkEdit(Object stored) {
+        rules.checkEdit(stored);
+        editChecked = stored;
+    }
+
+    @SuppressWarnings("unchecked")
+    private E stored(E target) {
+        Serializable id = DomainUtils.findEntityId(target);
+        Object found = id != null ? crudService.find(entityClass, id) : null;
+        return found != null ? (E) found : target;
+    }
+
+    private void checkDelete() {
+        if (!rules.isEmpty()) {
+            targets().forEach(target -> rules.checkDelete(stored(target)));
+        }
     }
 
     /**
@@ -72,7 +120,37 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
 
     @Override
     public void save() {
-        savedEntity = crudService.save(entity, DomainUtils.findEntityId(entity));
+        Serializable id = DomainUtils.findEntityId(entity);
+        if (!rules.isEmpty() && id != null && entity != editChecked) {
+            rules.checkEdit(stored(entity));
+        }
+        verifyTree(id);
+        if (children == null) {
+            savedEntity = rules.save(entity, crudService, () -> crudService.save(entity, id));
+            return;
+        }
+        Runnable write = () -> savedEntity = children.save(entity, rules, crudService,
+                () -> crudService.save(entity, id), childAccess);
+        // a replay pass is already one transaction; executeWithinTransaction would open a second one
+        if (ReplayTransactions.current() == ReplayTransactions.NONE) {
+            crudService.executeWithinTransaction(write::run);
+        } else {
+            write.run();
+        }
+        children = null; // written: a second save of this pass must not create them again
+    }
+
+    private void verifyTree(Serializable id) {
+        String parentName = id != null ? CrudTrees.parentName(entityClass) : null;
+        if (parentName == null) {
+            return;
+        }
+        Runnable verify = () -> CrudTrees.verifyNoCycle(entityClass, entity, parentName, crudService);
+        if (ReplayTransactions.current() == ReplayTransactions.NONE) {
+            crudService.executeWithinTransaction(verify::run);
+        } else {
+            verify.run();
+        }
     }
 
     @Override
@@ -89,6 +167,9 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
             } catch (ValidationError e) {
                 throw e; // the REST layer turns it into a 422
             } catch (Exception e) {
+                if (children != null) {
+                    throw e; // swallowing it would commit the parent and part of its children
+                }
                 UIMessages.showMessage(MESSAGES.get("saveErrorMessage", entityName()), MessageType.ERROR);
             }
         };
@@ -102,6 +183,11 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
 
     @Override
     public void delete() {
+        checkDelete(); // every record before the first one is deleted
+        deleteTargets();
+    }
+
+    private void deleteTargets() {
         for (E target : targets()) {
             if (DomainUtils.isEntity(target)) {
                 crudService.delete(target.getClass(), DomainUtils.findEntityId(target));
@@ -139,6 +225,7 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
             UIMessages.showMessage(MESSAGES.get("deleteSelectItemMessage", entityName()), MessageType.WARNING);
             return;
         }
+        checkDelete();
         UIMessages.getDisplayer().showCustomQuestion(
                 targets().size() > 1
                         ? MESSAGES.get("deleteManyConfirmMessage", targets().size(), entityName())
@@ -146,7 +233,7 @@ public class HeadlessCrudController<E> implements CrudControllerAPI<E> {
                 MESSAGES.get("deleteConfirmTitle"),
                 MESSAGES.get("deleteYesLabel"), MESSAGES.get("deleteNoLabel"), MessageType.CRITICAL, () -> {
                     try {
-                        delete();
+                        deleteTargets();
                         deleted = true;
                         UIMessages.showMessage(MESSAGES.get("deletedSuccessfully", entityName()), MessageType.NORMAL);
                         selected = null;

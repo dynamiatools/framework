@@ -8,6 +8,7 @@
 import { computed } from 'vue';
 import { entityDisplayLabel, resolveConverter } from '@dynamia-tools/ui-core';
 import type { ResolvedField } from '@dynamia-tools/ui-core';
+import { useCrudOptions } from '../../composables/useCrudOptions.js';
 
 const props = defineProps<{
   field: ResolvedField;
@@ -16,9 +17,10 @@ const props = defineProps<{
   params?: Record<string, unknown>;
 }>();
 
+const { format } = useCrudOptions();
 const displayValue = computed(() => {
   const converter = resolveConverter(props.params?.['converter'] as string | undefined);
-  if (converter) return converter(props.modelValue, props.params);
+  if (converter) return converter(props.modelValue, { ...format, ...props.params });
   return entityDisplayLabel(props.modelValue);
 });
 </script>

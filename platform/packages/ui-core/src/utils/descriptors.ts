@@ -58,3 +58,17 @@ function normalizeFields(fields: ViewDescriptorInput['fields']): ViewField[] {
     return { ...f, visible: f.visible ?? true };
   });
 }
+
+/**
+ * The descriptors of an entity that apply to a device: per view type, the ones made for `device`, else the `screen` ones,
+ * else whatever exists (a view that only a device declares). A descriptor without `device` is a `screen` one. This is the
+ * choice of the server and of ZK, whatever order the list comes in.
+ */
+export function descriptorsForDevice(descriptors: ViewDescriptor[], device = 'screen'): ViewDescriptor[] {
+  const deviceOf = (d: ViewDescriptor) => d.device ?? 'screen';
+  return descriptors.filter(d => {
+    const sameView = descriptors.filter(other => other.view === d.view);
+    const chosen = [device, 'screen'].find(wanted => sameView.some(other => deviceOf(other) === wanted));
+    return chosen === undefined || deviceOf(d) === chosen;
+  });
+}

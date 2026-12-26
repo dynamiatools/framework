@@ -375,6 +375,7 @@ public abstract class AbstractViewDescriptor implements MergeableViewDescriptor,
             exists.setLabel(field.getLabel());
             exists.setDescription(field.getDescription());
             exists.setVisible(field.isVisible());
+            exists.setSubview(field.isSubview());
             exists.getParams().putAll(field.getParams());
             exists.setComponent(field.getComponent());
             exists.setIndex(field.getIndex());

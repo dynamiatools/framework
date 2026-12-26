@@ -98,12 +98,16 @@ public class RestNavigationController {
     }
 
     /**
-     * Entry point for {@code POST /api/{path}/find}: a page of entities for a {@code QuerySpec} sent as JSON.
+     * {@code GET /_tree?parent=} — the roots, or the children of a record, of a tree CRUD.
      *
-     * @param json    the {@code QuerySpec} as JSON; an empty body asks for the first page
      * @param request the current HTTP request
-     * @return a JSON response containing the paginated entity list
+     * @return the nodes of the branch
      */
+    public ResponseEntity<String> routeTree(HttpServletRequest request) {
+        var path = ctx.getPath(request);
+        return readOp.tree(path.substring(0, path.length() - "/_tree".length()), request);
+    }
+
     /**
      * Entry point for what a client needs before showing the CRUD of a page: allowed writes and new record defaults.
      */
@@ -112,6 +116,13 @@ public class RestNavigationController {
         return formContextOp.formContext(path.substring(0, path.length() - "/_context".length()));
     }
 
+    /**
+     * Entry point for {@code POST /api/{path}/find}: a page of entities for a {@code QuerySpec} sent as JSON.
+     *
+     * @param json    the {@code QuerySpec} as JSON; an empty body asks for the first page
+     * @param request the current HTTP request
+     * @return a JSON response containing the paginated entity list
+     */
     public ResponseEntity<String> routeFind(@RequestBody(required = false) String json, HttpServletRequest request) {
         var path = ctx.getPath(request);
         if (path.endsWith("/find")) {

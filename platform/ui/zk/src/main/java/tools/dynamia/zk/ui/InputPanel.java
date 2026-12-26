@@ -29,6 +29,7 @@ import tools.dynamia.viewers.util.Viewers;
 import tools.dynamia.web.util.HttpUtils;
 import tools.dynamia.zk.util.ZKBindingUtil;
 import tools.dynamia.zk.util.ZKUtil;
+import tools.dynamia.zk.viewers.DefaultFieldCustomizer;
 
 import java.io.Serial;
 
@@ -132,6 +133,7 @@ public class InputPanel extends Div implements Loggable {
         }
 
         Component comp = (Component) ObjectOperations.newInstance(componClass);
+        DefaultFieldCustomizer.applyComboboxDefaults(inputField, comp);
         if (inputField.getComponentCustomizer() != null) {
             try {
                 ComponentCustomizerUtil.customizeComponent(inputField, comp, inputField.getComponentCustomizer());

@@ -6,6 +6,7 @@ import type {
     EntityMetadata,
     EntityReference,
     NavigationTree,
+    ProviderOption,
     ViewDescriptor,
 } from './types.js';
 
@@ -81,26 +82,40 @@ export class MetadataApi {
     }
 
     /**
+     * GET /apps/api/metadata/providers?type={className}&field={field} — The providers of a `providerpickerbox` or
+     * `providermultipickerbox` field. The server answers only for a type that a descriptor of an accessible page declares
+     * for that field, and 404 otherwise.
+     *
+     * @param type - `params.className` of the field
+     * @param field - name of the field in the descriptor
+     */
+    findProviders(type: string, field: string): Promise<ProviderOption[]> {
+        return this.http.get(`/apps/api/metadata/providers?type=${encodeURIComponent(type)}&field=${encodeURIComponent(field)}`);
+    }
+
+    /**
      * GET /apps/api/metadata/entities/{id}/views — All view descriptors for an entity.
      *
      * Results are cached after the first successful fetch.
      * Individual descriptors are also stored in the per-view cache.
      *
      * @param id - the entity id (see {@link getEntity}).
+     * @param device - `smartphone`, `tablet`…; without it, the `screen` descriptors.
      */
-    async getEntityViews(id: string): Promise<ViewDescriptor[]> {
-        const cached = this._viewsCache.get(id);
+    async getEntityViews(id: string, device?: string): Promise<ViewDescriptor[]> {
+        const cacheKey = device ? `${id}@${device}` : id;
+        const cached = this._viewsCache.get(cacheKey);
         if (cached !== undefined) return cached;
 
         const descriptors = await this.http.get<ViewDescriptor[]>(
-            `/apps/api/metadata/entities/${encodeURIComponent(id)}/views`,
+            `/apps/api/metadata/entities/${encodeURIComponent(id)}/views${device ? `?device=${encodeURIComponent(device)}` : ''}`,
         );
 
-        this._viewsCache.set(id, descriptors);
+        this._viewsCache.set(cacheKey, descriptors);
         // Populate per-view cache from the bulk result to avoid redundant round-trips
         for (const d of descriptors) {
             if (d.view) {
-                this._viewCache.set(`${id}:${d.view}`, d);
+                this._viewCache.set(device ? `${id}:${d.view}@${device}` : `${id}:${d.view}`, d);
             }
         }
         return descriptors;
@@ -113,13 +128,13 @@ export class MetadataApi {
      *
      * @param id - the entity id (see {@link getEntity}).
      */
-    async getEntityView(id: string, view: string): Promise<ViewDescriptor> {
-        const key = `${id}:${view}`;
+    async getEntityView(id: string, view: string, device?: string): Promise<ViewDescriptor> {
+        const key = device ? `${id}:${view}@${device}` : `${id}:${view}`;
         const cached = this._viewCache.get(key);
         if (cached !== undefined) return cached;
 
         const descriptor = await this.http.get<ViewDescriptor>(
-            `/apps/api/metadata/entities/${encodeURIComponent(id)}/views/${encodeURIComponent(view)}`,
+            `/apps/api/metadata/entities/${encodeURIComponent(id)}/views/${encodeURIComponent(view)}${device ? `?device=${encodeURIComponent(device)}` : ''}`,
         );
 
         this._viewCache.set(key, descriptor);
@@ -163,6 +178,9 @@ export class MetadataApi {
         if (id !== undefined) {
             this._viewByIdCache.delete(id);
             this._viewsCache.delete(id);
+            for (const key of this._viewsCache.keys()) {
+                if (key.startsWith(`${id}@`)) this._viewsCache.delete(key);
+            }
             const prefix = `${id}:`;
             for (const key of this._viewCache.keys()) {
                 if (key.startsWith(prefix)) this._viewCache.delete(key);

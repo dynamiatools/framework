@@ -52,6 +52,7 @@ import ConfirmHostComponent from './components/ConfirmHost.vue';
 import ToastHostComponent from './components/ToastHost.vue';
 import PromptHostComponent from './components/PromptHost.vue';
 import FormDialogHostComponent from './components/FormDialogHost.vue';
+import ChoiceHostComponent from './components/ChoiceHost.vue';
 
 /**
  * Registers the built-in client actions, renderers and view factories. {@link DynamiaVue} calls it; a host that mounts the
@@ -140,5 +141,6 @@ export const DynamiaVue = {
     app.component('DynamiaToastHost', ToastHostComponent);
     app.component('DynamiaPromptHost', PromptHostComponent);
     app.component('DynamiaFormDialogHost', FormDialogHostComponent);
+    app.component('DynamiaChoiceHost', ChoiceHostComponent);
   },
 };

@@ -134,7 +134,6 @@ public class DefaultFieldCustomizer implements FieldCustomizer {
 
 
         if (field.getComponentClass() != null) {
-            customizeCombobox(field);
             customizeDateboxBindings(field);
             customizeTimeboxBindings(field);
             customizeDateSelectorBinding(field);
@@ -180,16 +179,19 @@ public class DefaultFieldCustomizer implements FieldCustomizer {
     }
 
     /**
-     * Customizes a Combobox field to be readonly if not already specified.
+     * Makes a new Combobox pick-only (no free text) unless the field says otherwise.
      * <p>
-     * Ensures that Combobox components are set to readonly by default unless overridden.
+     * The default goes on the ZK component, never on the field: for the REST API and the Vue client a `readonly` field is one
+     * that cannot be written, so its changes would be dropped.
      * </p>
      *
-     * @param field The field to customize.
+     * @param field The field the component was created for.
+     * @param component The new component.
      */
-    public static void customizeCombobox(Field field) {
-        if (field.getComponentClass() == Combobox.class && field.getParams().get(Viewers.PARAM_READ_ONLY) == null) {
-            field.addParam(Viewers.PARAM_READ_ONLY, true);
+    public static void applyComboboxDefaults(Field field, Component component) {
+        if (component instanceof Combobox combobox && combobox.getClass() == Combobox.class
+                && field.getParams().get(Viewers.PARAM_READ_ONLY) == null) {
+            combobox.setReadonly(true);
         }
     }
 

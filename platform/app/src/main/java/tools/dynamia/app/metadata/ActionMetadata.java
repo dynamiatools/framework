@@ -73,6 +73,10 @@ public class ActionMetadata extends BasicMetadata {
     @JsonIgnore
     private RemoteAction action;
 
+    /** The action the metadata describes, whatever its runtime: what restrictions are asked about. */
+    @JsonIgnore
+    private Action source;
+
     private String type;
     private String className;
     private String runtime;
@@ -134,6 +138,7 @@ public class ActionMetadata extends BasicMetadata {
         }
 
         this.action = action instanceof RemoteAction remote ? remote : null;
+        this.source = action;
     }
 
     /**
@@ -263,6 +268,12 @@ public class ActionMetadata extends BasicMetadata {
      */
     public RemoteAction getAction() {
         return action;
+    }
+
+    /** @return the action described, or null when the metadata was built by hand */
+    @JsonIgnore
+    public Action getSource() {
+        return source;
     }
 
     /**

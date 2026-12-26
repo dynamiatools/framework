@@ -17,15 +17,21 @@
 package tools.dynamia.web.navigation;
 
 import jakarta.servlet.http.HttpServletRequest;
+import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.logger.LoggingService;
 import tools.dynamia.commons.reflect.AccessMode;
+import tools.dynamia.commons.reflect.PropertyInfo;
 import tools.dynamia.domain.query.CustomQueryCondition;
 import tools.dynamia.domain.util.QueryBuilder;
 import tools.dynamia.viewers.Field;
+import tools.dynamia.viewers.JsonViewDescriptorSerializer;
 import tools.dynamia.viewers.ViewDescriptor;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Utility class that encapsulates all query-building support for the REST navigation layer.
@@ -114,7 +120,8 @@ public final class RestNavigationQuerySupport {
 
         var conditions = new ArrayList<String>();
         for (Field field : descriptor.getFields()) {
-            if (field.isVisible() && field.getFieldClass() == String.class && field.getPropertyInfo() != null
+            if (field.isVisible() && !JsonViewDescriptorSerializer.isWriteOnly(field) && field.getFieldClass() == String.class
+                    && field.getPropertyInfo() != null
                     && field.getPropertyInfo().getAccessMode() == AccessMode.READ_WRITE) {
                 conditions.add("lower(" + alias + "." + field.getName() + ") like :" + SEARCH_QUERY_PARAM);
             }
@@ -180,7 +187,7 @@ public final class RestNavigationQuerySupport {
                 continue;
             }
 
-            if (descriptor != null && (descriptor.getField(fieldName) == null || !descriptor.getField(fieldName).isVisible())) {
+            if (descriptor != null && !isSortable(descriptor, fieldName)) {
                 LoggingService.get(RestNavigationQuerySupport.class)
                         .warn("Ignoring unknown sort field '" + fieldName + "'");
                 continue;
@@ -191,8 +198,80 @@ public final class RestNavigationQuerySupport {
                     : "asc";
             String direction = "desc".equalsIgnoreCase(rawDirection) ? "DESC" : "ASC";
 
-            query.orderBy(fieldName + " " + direction);
+            query.orderBy(query.getVarName() + fieldName + " " + direction);
         }
+    }
+
+    private static boolean isSortable(ViewDescriptor descriptor, String name) {
+        Field field = descriptor.getField(name);
+        return field != null && field.isVisible() && !JsonViewDescriptorSerializer.isWriteOnly(field);
+    }
+
+    /** Whether {@link #applyRequestSorting} takes any of the fields of {@code _sort}. */
+    static boolean hasRequestSorting(HttpServletRequest request, ViewDescriptor descriptor) {
+        String sortParam = request.getParameter("_sort");
+        return sortParam != null && Arrays.stream(sortParam.split(",")).map(String::strip)
+                .anyMatch(name -> !name.isEmpty() && (descriptor == null || isSortable(descriptor, name)));
+    }
+
+    // -------------------------------------------------------------------------
+    // Default order of a list
+    // -------------------------------------------------------------------------
+
+    private static final Pattern ORDER_KEY = Pattern.compile("([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?:\\s+(?i:(asc|desc)))?");
+
+    /**
+     * Applies the {@code orderBy} of the table descriptor ({@code id desc}, or a comma separated list), the order a list has
+     * until the user sorts a column, as the ZK CRUD does. It is declared by the application, not by the client, so a key
+     * does not need to be a column; a key that is not a stored property is ignored.
+     *
+     * @param query       the query to order
+     * @param entityClass the queried entity
+     * @param table       the table descriptor; without it or without {@code orderBy} the order is the id
+     */
+    public static void applyDefaultOrder(QueryBuilder query, Class<?> entityClass, ViewDescriptor table) {
+        Object orderBy = table != null ? table.getParams().get("orderBy") : null;
+        if (orderBy == null) {
+            // the ZK list asks for no order, not even the one of @OrderBy: the records come as they were stored. The id says it
+            // explicitly, so a record is never on two pages
+            if (persistentType(entityClass, "id") != null) {
+                query.orderBy(query.getVarName() + "id ASC");
+            }
+            return;
+        }
+        for (String key : orderBy.toString().split(",")) {
+            var matcher = ORDER_KEY.matcher(key.strip());
+            if (matcher.matches() && persistentType(entityClass, matcher.group(1)) != null) {
+                String direction = "desc".equalsIgnoreCase(matcher.group(2)) ? " DESC" : " ASC";
+                query.orderBy(query.getVarName() + matcher.group(1) + direction);
+            } else {
+                LoggingService.get(RestNavigationQuerySupport.class).warn("Ignoring order key '" + key + "' of " + entityClass);
+            }
+        }
+    }
+
+    /**
+     * The type of a property path that is stored, so it can be part of a query: every step is a property backed by a field
+     * that is not transient, and none is a collection. {@code null} otherwise.
+     */
+    static Class<?> persistentType(Class<?> entityClass, String path) {
+        Class<?> type = entityClass;
+        for (String name : path.split("\\.")) {
+            PropertyInfo property = ObjectOperations.getPropertyInfo(type, name);
+            if (property == null || property.getAccessMode() != AccessMode.READ_WRITE || property.isTransient()) {
+                return null;
+            }
+            var member = property.getField();
+            if (member == null || java.lang.reflect.Modifier.isTransient(member.getModifiers())
+                    || Arrays.stream(member.getAnnotations()).anyMatch(a -> "Transient".equals(a.annotationType().getSimpleName()))) {
+                return null;
+            }
+            type = property.getType();
+            if (Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type)) {
+                return null;
+            }
+        }
+        return type;
     }
 
     // -------------------------------------------------------------------------

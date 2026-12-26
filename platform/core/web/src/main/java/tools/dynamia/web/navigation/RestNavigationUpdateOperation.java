@@ -31,13 +31,17 @@ import org.springframework.http.ResponseEntity;
 import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.commons.StringPojoParser;
 import tools.dynamia.commons.logger.AbstractLoggable;
+import tools.dynamia.crud.ChildRecords;
 import tools.dynamia.crud.CrudPage;
+import tools.dynamia.crud.CrudRuleSet;
+import tools.dynamia.crud.CrudTrees;
 import tools.dynamia.navigation.PageNotFoundException;
 import tools.dynamia.viewers.Field;
 import tools.dynamia.viewers.JsonViewDescriptorDeserializer;
 import tools.dynamia.viewers.ViewDescriptor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 
 /**
@@ -90,13 +94,36 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
 
         final Object entity = ctx.findInScope(page, id);
 
+        var rules = CrudRuleSet.of(entityClass, page);
+        rules.checkEdit(entity);
+
         ViewDescriptor descriptor = RestNavigationContext.getJsonFormDescriptor(entityClass, true);
+        ChildRecords children;
         try {
-            applyPatch(descriptor, entity, jsonData, value -> ctx.verifyReference(page, value));
+            var json = StringPojoParser.createJsonMapper().readTree(jsonData);
+            children = json instanceof ObjectNode object ? ChildRecords.take(entityClass, descriptor, object) : null;
+            String patch = children != null && !children.isEmpty() ? json.toString() : jsonData;
+            applyPatch(descriptor, entity, patch, value -> ctx.verifyReference(page, value));
         } catch (JacksonException e) {
             log("Error updating entity", e);
+            throw new ValidationError("Invalid JSON");
         }
-        return RestNavigationContext.buildJsonResponse(descriptor, ctx.getCrudService().update(entity), "Updated Successfully");
+        var crudService = ctx.getCrudService();
+        String parentName = CrudTrees.parentName(entityClass);
+        if (parentName != null) {
+            crudService.executeWithinTransaction(() -> CrudTrees.verifyNoCycle(entityClass, entity, parentName, crudService));
+        }
+        Object updated;
+        if (children == null || children.isEmpty()) {
+            updated = rules.save(entity, crudService, () -> crudService.update(entity));
+        } else {
+            var access = new RestChildAccess(value -> ctx.verifyReference(page, value));
+            crudService.executeWithinTransaction(() ->
+                    children.save(entity, rules, crudService, () -> crudService.update(entity), access));
+            // the written instance left its transaction: the response reads the children again
+            updated = crudService.find(entityClass, id);
+        }
+        return RestNavigationContext.buildJsonResponse(descriptor, updated, "Updated Successfully");
     }
     /**
      * Writes on `entity` the fields of the JSON object that `descriptor` lists, converted to the type of each property.
@@ -118,8 +145,10 @@ public class RestNavigationUpdateOperation extends AbstractLoggable {
                     return; // a virtual field of the form, with no property to write
                 }
                 if (info.isCollection()) {
-                    JsonViewDescriptorDeserializer.applyCollectionPatch(entity, info, entry.getValue());
-                    verifyReference.accept(ObjectOperations.invokeGetMethod(entity, info));
+                    // one left as it was holds nothing the client chose, and reading a lazy one here would fail
+                    if (JsonViewDescriptorDeserializer.applyCollectionPatch(entity, info, entry.getValue())) {
+                        verifyReference.accept(ObjectOperations.invokeGetMethod(entity, info));
+                    }
                     return;
                 }
                 var format = field.getParams().get("format");

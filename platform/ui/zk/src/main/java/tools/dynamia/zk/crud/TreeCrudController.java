@@ -64,6 +64,7 @@ public class TreeCrudController<E> extends CrudController<E> implements Children
 
     @Override
     public void query() {
+        restrictByRules();
         TreeModel model = createModel(loadRoots());
         //noinspection unchecked
         setQueryResult(new TreeModelDataSet(model));
@@ -195,6 +196,7 @@ public class TreeCrudController<E> extends CrudController<E> implements Children
     protected Collection<E> loadRoots() {
         QueryParameters params = new QueryParameters();
         configureEntityMapper(params);
+        params.setRestriction(getParams().getRestriction());
         return util.getRoots(params);
     }
 
@@ -205,6 +207,7 @@ public class TreeCrudController<E> extends CrudController<E> implements Children
     protected Collection<E> loadChildren(E parent) {
         QueryParameters params = new QueryParameters();
         configureEntityMapper(params);
+        params.setRestriction(getParams().getRestriction());
         return util.getChildren((E) toEntity(parent), params);
     }
 

@@ -51,7 +51,8 @@ public class ViewDescriptorMetadata extends BasicMetadata {
         this.device = descriptor.getDevice();
         this.beanClass = descriptor.getBeanClass() != null ? descriptor.getBeanClass().getSimpleName() : null;
         if (beanClass != null) {
-            setEndpoint(ApplicationMetadataController.PATH + "/entities/" + beanClass + "/views/" + view);
+            setEndpoint(ApplicationMetadataController.PATH + "/entities/" + beanClass + "/views/" + view
+                    + ("screen".equals(device) ? "" : "?device=" + device));
         }
     }
 
