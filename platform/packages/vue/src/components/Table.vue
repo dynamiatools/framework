@@ -50,7 +50,7 @@
           </td>
         </tr>
         <tr v-if="view.rows.value.length === 0">
-          <td :colspan="view.columns.value.length + ($slots['actions'] ? 1 : 0) + (rowNumbers ? 1 : 0)" class="dynamia-table-empty">
+          <td :colspan="view.columns.value.length + ($slots['actions'] ? 1 : 0) + (rowNumbers ? 1 : 0) + 1" class="dynamia-table-empty">
             <slot name="empty"><span>{{ labels.empty }}</span></slot>
           </td>
         </tr>

@@ -163,6 +163,7 @@
       <Table
         style="flex: 1 1 auto; min-width: 0"
         v-if="view.dataSetView.isTableView()"
+        :class="sizingClass(view.tableView!.descriptor)"
         :view="view.tableView!"
         :read-only="readOnly ?? false"
         @open="openRow"
@@ -195,6 +196,7 @@
         style="flex: 1 1 auto; min-width: 0"
         v-else-if="view.dataSetView.isTreeView()"
         ref="treeRef"
+        :class="sizingClass(view.treeView!.descriptor)"
         :view="view.treeView!"
         :read-only="readOnly ?? false"
         :root-label="rootLabel"
@@ -302,6 +304,7 @@ import { ClientActionRegistry, recordName, type ActionExecutionErrorEvent, type 
 import type { VueCrudView } from '../views/VueCrudView.js';
 import Form from './Form.vue';
 import Table from './Table.vue';
+import { sizingClass } from './columnAttrs.js';
 import Tree from './Tree.vue';
 import Actions from './Actions.vue';
 import RowActions from './RowActions.vue';

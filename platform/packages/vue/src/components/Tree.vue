@@ -96,7 +96,7 @@
           </tr>
           <!-- The root row stays; say that there is nothing under it, as a search with no matches -->
           <tr v-if="rootIsEmpty()" class="dynamia-tree-empty-row">
-            <td :colspan="columns.length + ($slots['actions'] ? 1 : 0)" class="dynamia-table-empty">
+            <td :colspan="columns.length + ($slots['actions'] ? 1 : 0) + 1" class="dynamia-table-empty">
               <slot name="empty"><span>{{ labels.empty }}</span></slot>
             </td>
           </tr>

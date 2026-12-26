@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { ViewDescriptor } from '@dynamia-tools/sdk';
+import Crud from './Crud.vue';
 import Table from './Table.vue';
+import { columnAttrs } from './columnAttrs.js';
+import { VueCrudView } from '../views/VueCrudView.js';
 import { VueTableView } from '../views/VueTableView.js';
 import { provideCrudOptions } from '../composables/useCrudOptions.js';
 
@@ -46,5 +49,24 @@ describe('table columns', () => {
     expect(footer.text().replace(/\s/g, ' ')).toBe('$ 59.400,00');
     expect(footer.attributes('style')).toContain('text-align: right');
     expect(wrapper.get('.dynamia-table-total').text()).toBe('[ 1 - 1 / 3 ]');
+  });
+
+  it('sizes the columns by content unless the table descriptor declares otherwise', async () => {
+    const classes = async (params: Record<string, unknown>) => {
+      const table = { ...descriptor, params } as unknown as ViewDescriptor;
+      const crud = { view: 'crud', beanClass: 'Payment', fields: [], params: {} } as unknown as ViewDescriptor;
+      const view = new VueCrudView(crud, null, table, table);
+      await view.initialize();
+      return mount(Crud, { props: { view } }).get('.dynamia-table').classes();
+    };
+    expect(await classes({})).toContain('dynamia-sized-by-content');
+    expect(await classes({ sizedByContent: false })).not.toContain('dynamia-sized-by-content');
+  });
+
+  it('keeps a width in pixels fixed and lets a percentage grow', () => {
+    const style = (width: string) => columnAttrs({ name: 'f', params: { header: { width } } } as never, 'cell').style;
+    expect(style('100px')).toContain('max-width: 100px');
+    expect(style('100')).toContain('max-width: 100px');
+    expect(style('30%')).toBeUndefined();
   });
 });

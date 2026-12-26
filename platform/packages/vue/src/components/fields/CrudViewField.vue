@@ -4,7 +4,7 @@
   <div class="dynamia-crudview">
     <p v-if="loadError" class="dynamia-crudview-error" role="alert">{{ loadError }}</p>
     <template v-else>
-      <table class="dynamia-table-grid dynamia-crudview-table">
+      <table class="dynamia-table-grid dynamia-crudview-table" :class="sizing">
         <thead>
           <tr>
             <th v-for="col in columns" :key="col.name" class="dynamia-table-header" v-bind="columnAttrs(col, 'header')">{{ col.resolvedLabel }}</th>
@@ -23,7 +23,7 @@
             </td>
           </tr>
           <tr v-if="rows.length === 0">
-            <td :colspan="columns.length + (editable ? 1 : 0)" class="dynamia-table-empty">{{ labels.empty }}</td>
+            <td :colspan="columns.length + (editable ? 1 : 0) + 1" class="dynamia-table-empty">{{ labels.empty }}</td>
           </tr>
         </tbody>
       </table>
@@ -51,7 +51,7 @@ import { useCrudOptions } from '../../composables/useCrudOptions.js';
 import { cellValue } from '../cellValue.js';
 import Dialog from '../Dialog.vue';
 import { isCellComponent } from './fieldComponents.js';
-import { columnAttrs } from '../columnAttrs.js';
+import { columnAttrs, sizingClass } from '../columnAttrs.js';
 import { FORM_VIEW_KEY } from './formContext.js';
 import { errorMessage } from '../../utils/errorMessage.js';
 
@@ -78,6 +78,7 @@ const editable = computed(() => !props.readOnly
 
 const columns = shallowRef<ResolvedField[]>([]);
 const form = shallowRef<ViewDescriptor | null>(null);
+const sizing = ref<string>();
 const loadError = ref('');
 const editing = shallowRef<{ view: VueFormView; index: number | null } | null>(null);
 
@@ -101,6 +102,7 @@ onMounted(async () => {
     const descriptor = await client.metadata.getEntityView(childClass, 'form');
     if (!descriptor?.fields) throw new Error(`${childClass} has no form descriptor`);
     const table = await client.metadata.getEntityView(childClass, 'table').catch(() => null);
+    sizing.value = sizingClass(table);
     form.value = childForm(descriptor);
     columns.value = FieldResolver.resolveFields(table?.fields ? childForm(table) : form.value, null);
   } catch (e) {
