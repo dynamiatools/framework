@@ -41,6 +41,7 @@ import { runActionFlow } from '../actions/runActionFlow.js';
 import { reloadAfterPageAction } from '../actions/pageActions.js';
 import { VueCrudView } from '../views/VueCrudView.js';
 import { isDeleteCrudAction, isSaveCrudAction } from '../actions/crudActionUtils.js';
+import { errorMessage } from '../utils/errorMessage.js';
 
 const props = withDefaults(defineProps<{
   /** List of resolved actions to display */
@@ -132,7 +133,7 @@ async function handleTrigger(action: ActionMetadata, payload?: ActionTriggerPayl
     emit('action-response', { action, request, response, local: false });
   } catch (error) {
     // Show what the server answered (403, 404, 409, 422). Save and Delete report their own errors.
-    if (page && crudView) crudView.errorMessage.value = error instanceof Error ? error.message : String(error);
+    if (page && crudView) crudView.errorMessage.value = errorMessage(error);
     emit('action-error', { action, request, error });
     throw error;
   } finally {

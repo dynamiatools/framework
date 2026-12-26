@@ -51,7 +51,7 @@ export class FieldResolver {
    */
   static resolveField(field: ViewField, index: number, _metadata: EntityMetadata | null, fieldGroupMap?: Map<string, string>): ResolvedField {
     const params = field.params ?? {};
-    const component = FieldResolver._resolveComponent(field, params);
+    const component = FieldResolver._asZkDraws(field, params, FieldResolver._resolveComponent(field, params));
     const label = FieldResolver._resolveLabel(field);
     const span = FieldResolver._resolveSpan(params);
 
@@ -71,6 +71,19 @@ export class FieldResolver {
     };
     if (group !== undefined) resolved.group = group;
     return resolved;
+  }
+
+  /**
+   * What ZK does on top of the declared or inferred component: `params.multiline` turns a text box into a text area, and
+   * a text property named `color` gets the colour list (`DefaultFieldCustomizer`).
+   */
+  private static _asZkDraws(field: ViewField, params: Record<string, unknown>, component: FieldComponent | string) {
+    if (component !== FieldComponent.Textbox) return component;
+    if (String(params['multiline']) === 'true') return FieldComponent.Textareabox;
+    const isText = ['string', 'java.lang.string'].includes(String(field.fieldClass ?? '').toLowerCase());
+    const name = field.name.toLowerCase();
+    if (!field.component && isText && (name === 'color' || name.endsWith('.color'))) return FieldComponent.Colorbox;
+    return component;
   }
 
   /** A `subview` field is hidden only from the ZK form grid (a child list drawn as a tab): here it is shown. */

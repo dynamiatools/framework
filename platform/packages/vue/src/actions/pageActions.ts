@@ -3,6 +3,7 @@
 import type { ActionMetadata } from '@dynamia-tools/sdk';
 import { ClientActionRegistry } from '@dynamia-tools/ui-core';
 import type { VueCrudView } from '../views/VueCrudView.js';
+import { errorMessage } from '../utils/errorMessage.js';
 import {
   isCancelCrudAction,
   isCreateCrudAction,
@@ -49,6 +50,6 @@ export async function reloadAfterPageAction(view: VueCrudView): Promise<void> {
     }
   } catch (e) {
     // The action already ran: a failed reload must not look like a failed action.
-    view.errorMessage.value = String(e);
+    view.errorMessage.value = errorMessage(e);
   }
 }

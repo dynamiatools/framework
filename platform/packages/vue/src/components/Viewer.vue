@@ -34,6 +34,7 @@ import type { ViewerConfig, View } from '@dynamia-tools/ui-core';
 import { ViewRendererRegistry } from '@dynamia-tools/ui-core';
 import { VueViewer } from '../views/VueViewer.js';
 import { useDynamiaClient } from '../composables/useDynamiaClient.js';
+import { errorMessage } from '../utils/errorMessage.js';
 
 /** Props for the Viewer component */
 export interface ViewerProps extends Omit<ViewerConfig, 'client'> {
@@ -97,7 +98,7 @@ async function load(): Promise<void> {
     }
     if (next.currentView.value) emit('ready', next.currentView.value);
   } catch (e) {
-    if (current === generation) emit('error', String(e));
+    if (current === generation) emit('error', errorMessage(e));
   }
 }
 

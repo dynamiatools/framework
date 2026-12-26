@@ -33,6 +33,15 @@
       <template v-if="$slots['selection-actions']" #selection-actions="{ row }">
         <slot name="selection-actions" :row="row" />
       </template>
+      <template v-if="$slots['toolbar-end']" #toolbar-end="{ row }">
+        <slot name="toolbar-end" :row="row" />
+      </template>
+      <template v-if="$slots['form']" #form="form">
+        <slot name="form" v-bind="form" />
+      </template>
+      <template v-if="$slots['form-actions']" #form-actions="form">
+        <slot name="form-actions" v-bind="form" />
+      </template>
     </Crud>
   </div>
 </template>

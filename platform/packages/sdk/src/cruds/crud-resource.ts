@@ -1,5 +1,5 @@
 import type { HttpClient } from '../http.js';
-import type { CrudListResult, CrudQueryParams, CrudRawResponse, QuerySpec } from './types.js';
+import type { CrudFilter, CrudListResult, CrudQueryParams, CrudRawResponse, QuerySpec } from './types.js';
 
 /**
  * CRUD operations for a single CrudPage resource (navigation-based endpoints).
@@ -28,6 +28,8 @@ export interface CrudContext<T = unknown> {
 export interface CrudTreeNode {
   id: string;
   label: string;
+  /** Values of the fields of the `tree` view, as the rows of a list; absent without that view */
+  data?: Record<string, unknown>;
 }
 
 export class CrudResourceApi<T = unknown> {
@@ -84,11 +86,20 @@ export class CrudResourceApi<T = unknown> {
     return this.http.get<CrudContext<T>>(`${this.basePath}/_context`);
   }
 
-  /** GET /api/{path}/_tree — the roots of a tree CRUD, or the children of the record of `parent` */
-  async tree(parent?: string | number): Promise<CrudTreeNode[]> {
+  /**
+   * GET /api/{path}/_tree — the roots of a tree CRUD, or the children of the record of `parent`. With `search` (and no
+   * parent) every record of any level that matches, as a flat list; `filters` (the advanced search) do the same, and both
+   * combine.
+   */
+  async tree(parent?: string | number, options: { search?: string; filters?: CrudFilter[] | undefined } = {}): Promise<CrudTreeNode[]> {
+    const params = {
+      ...(parent === undefined ? {} : { parent }),
+      ...(options.search ? { _q: options.search } : {}),
+      ...(options.filters?.length ? { _filters: JSON.stringify({ filters: options.filters }) } : {}),
+    };
     const raw = await this.http.get<{ data?: CrudTreeNode[] }>(
       `${this.basePath}/_tree`,
-      parent === undefined ? undefined : { parent },
+      Object.keys(params).length > 0 ? params : undefined,
     );
     return raw.data ?? [];
   }
@@ -134,5 +145,6 @@ function normaliseCrudResponse<T>(raw: CrudRawResponse<T> | CrudListResult<T>): 
     page: p?.page ?? 1,
     pageSize: p?.pageSize ?? (r.data?.length ?? 0),
     totalPages: p?.pagesNumber ?? 1,
+    ...(r.totals ? { totals: r.totals } : {}),
   };
 }

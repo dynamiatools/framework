@@ -3,39 +3,56 @@
   <div class="dynamia-crud">
     <div v-if="view.showDataSet.value || (!toolbarRowActions && toolbarActions.length > 0)" class="dynamia-crud-toolbar">
       <slot name="toolbar">
-        <button
-          v-if="canCreate && view.showDataSet.value && !hasCreateAction"
-          type="button"
-          class="dynamia-crud-new-btn"
-          @click="view.startCreate()"
-        >
-          {{ labels.newEntity }}
-        </button>
-        <Actions
-          :actions="toolbarActions"
-          :view="view"
-          :client="client"
-          :auto-execute="autoExecuteActions"
-          :entity-class-name="view.getEntityClassName() ?? undefined"
-          @action="handleAction"
-          @action-executed="emit('action-executed', $event)"
-          @action-response="emit('action-response', $event)"
-          @action-error="emit('action-error', $event)"
-        />
-        <template v-if="view.showDataSet.value && view.treeView?.lazy">
+        <template v-if="!desktop">
           <button
-            v-if="canCreate"
+            v-if="canCreate && view.showDataSet.value && !hasCreateAction"
             type="button"
-            class="dynamia-crud-new-child"
-            :disabled="!view.treeView.selectedNode.value"
-            @click="view.startCreateChild(view.treeView.selectedNode.value!)"
+            class="dynamia-crud-new-btn"
+            @click="view.startCreate()"
           >
-            {{ labels.newChild }}
+            {{ labels.newEntity }}
           </button>
-          <button type="button" class="dynamia-crud-refresh" @click="refreshBranch">{{ labels.refresh }}</button>
+          <Actions
+            :actions="toolbarActions"
+            v-bind="actionProps"
+            @action="handleAction"
+            @action-executed="emit('action-executed', $event)"
+            @action-response="emit('action-response', $event)"
+            @action-error="emit('action-error', $event)"
+          />
+          <template v-if="view.showDataSet.value && view.treeView?.lazy">
+            <button
+              v-if="canCreate"
+              type="button"
+              class="dynamia-crud-new-child"
+              :disabled="!view.treeView.selectedNode.value"
+              @click="view.startCreateChild(view.treeView.selectedNode.value!)"
+            >
+              {{ labels.newChild }}
+            </button>
+            <button type="button" class="dynamia-crud-refresh" @click="refreshBranch">{{ labels.refresh }}</button>
+          </template>
         </template>
-        <template v-if="toolbarRowActions && view.showDataSet.value && view.tableView">
-          <!-- The actions of the selected row; a disabled fieldset disables its buttons -->
+        <!-- One row in the order of the ZK CRUD: new, the selected record, filters, export, page actions, search -->
+        <template v-else>
+          <button
+            v-if="canCreate && !hasCreateAction"
+            type="button"
+            class="dynamia-crud-new-btn"
+            @click="view.startCreate()"
+          >
+            {{ labels.newEntity }}
+          </button>
+          <Actions
+            v-if="createActions.length > 0"
+            :actions="createActions"
+            v-bind="actionProps"
+            @action="handleAction"
+            @action-executed="emit('action-executed', $event)"
+            @action-response="emit('action-response', $event)"
+            @action-error="emit('action-error', $event)"
+          />
+          <!-- The actions of the selected record; a disabled fieldset disables its buttons -->
           <fieldset class="dynamia-crud-selection" :disabled="!selected">
             <button
               v-if="viewAndExport"
@@ -45,8 +62,16 @@
               :aria-label="labels.view"
               @click="openView(selected)"
             >
-              <i class="dynamia-action-icon fa fa-eye" aria-hidden="true" />
+              <i class="dynamia-action-icon fa fa-info-circle" aria-hidden="true" />
             </button>
+            <Actions
+              v-if="otherRowActions.length > 0"
+              :actions="otherRowActions"
+              v-bind="selectionProps"
+              @action-executed="emit('action-executed', $event)"
+              @action-response="emit('action-response', $event)"
+              @action-error="emit('action-error', $event)"
+            />
             <button
               v-if="!readOnly && operations.update && !hasEditAction"
               type="button"
@@ -58,37 +83,69 @@
               <i class="dynamia-action-icon fa fa-pencil-alt" aria-hidden="true" />
             </button>
             <Actions
-              v-if="menuActions.length > 0"
-              :actions="menuActions"
-              :view="view"
-              :client="client"
-              :auto-execute="autoExecuteActions"
-              :entity-class-name="view.getEntityClassName() ?? undefined"
-              :request="{ data: selected }"
+              v-if="editAndDeleteActions.length > 0"
+              :actions="editAndDeleteActions"
+              v-bind="selectionProps"
               @action-executed="emit('action-executed', $event)"
               @action-response="emit('action-response', $event)"
               @action-error="emit('action-error', $event)"
             />
-            <!-- What the application adds for the selected record -->
+          </fieldset>
+          <Actions
+            v-if="filterActions.length > 0"
+            :actions="filterActions"
+            v-bind="actionProps"
+            @action="handleAction"
+            @action-executed="emit('action-executed', $event)"
+            @action-response="emit('action-response', $event)"
+            @action-error="emit('action-error', $event)"
+          />
+          <!-- What the application adds for the selected record -->
+          <fieldset class="dynamia-crud-selection" :disabled="!selected">
             <slot name="selection-actions" :row="selected" />
           </fieldset>
           <button
-            v-if="viewAndExport && view.exportRows"
+            v-if="canExport"
             type="button"
             class="dynamia-crud-export"
             :disabled="exporting"
             @click="exportList"
           >
-            {{ labels.export }}
+            <i class="dynamia-action-icon fa fa-file-export" aria-hidden="true" />
+            <span>{{ labels.export }}</span>
           </button>
+          <Actions
+            v-if="otherToolbarActions.length > 0"
+            :actions="otherToolbarActions"
+            v-bind="actionProps"
+            @action="handleAction"
+            @action-executed="emit('action-executed', $event)"
+            @action-response="emit('action-response', $event)"
+            @action-error="emit('action-error', $event)"
+          />
+          <button
+            v-if="view.treeView?.lazy"
+            type="button"
+            class="dynamia-crud-refresh"
+            :title="labels.refresh"
+            :aria-label="labels.refresh"
+            @click="refreshBranch"
+          >
+            <i class="dynamia-action-icon fa fa-redo" aria-hidden="true" />
+          </button>
+          <!-- What the application adds at the end, e.g. comments of the selected record -->
+          <fieldset class="dynamia-crud-selection" :disabled="!selected">
+            <slot name="toolbar-end" :row="selected" />
+          </fieldset>
           <input
+            v-if="searchable"
             type="search"
             class="dynamia-crud-search"
             :placeholder="labels.search"
             :aria-label="labels.search"
-            :value="view.tableView.getSearchQuery()"
-            @keydown.enter.prevent="view.tableView.search(($event.target as HTMLInputElement).value)"
-            @search="view.tableView.search(($event.target as HTMLInputElement).value)"
+            :value="searchable.getSearchQuery()"
+            @keydown.enter.prevent="search"
+            @search="search"
           />
         </template>
       </slot>
@@ -99,10 +156,12 @@
       {{ view.errorMessage.value }}
     </div>
 
-    <!-- Dataset view (list mode) -->
-    <template v-if="view.showDataSet.value">
+    <!-- Dataset view (list mode): the advanced search, when open, is at the left and pushes the table -->
+    <div v-if="view.showDataSet.value" class="dynamia-crud-body" style="display: flex; flex: 1 1 auto; min-width: 0; min-height: 0">
+      <FiltersPanel v-if="(view.tableView || view.treeView) && view.filtersOpen.value" :view="view" />
       <!-- Table view (default) -->
       <Table
+        style="flex: 1 1 auto; min-width: 0"
         v-if="view.dataSetView.isTableView()"
         :view="view.tableView!"
         :read-only="readOnly ?? false"
@@ -132,13 +191,15 @@
 
       <!-- Tree view -->
       <Tree
+        style="flex: 1 1 auto; min-width: 0"
         v-else-if="view.dataSetView.isTreeView()"
         :view="view.treeView!"
         :read-only="readOnly ?? false"
+        :root-label="rootLabel"
         @select="handleTreeSelect"
         @open="openRow($event.data ?? $event)"
       >
-        <template #actions="{ node }">
+        <template v-if="!toolbarRowActions" #actions="{ node }">
           <slot name="node-actions" :node="node">
             <RowActions
               v-if="!readOnly"
@@ -159,27 +220,37 @@
           </slot>
         </template>
       </Tree>
-    </template>
+    </div>
 
     <!-- Form view (create / edit mode) -->
-    <h3 v-if="formShortcuts && view.showForm.value" class="dynamia-crud-title">{{ formTitle }}</h3>
-    <Form
-      v-if="view.showForm.value"
-      :view="view.formView"
-      :read-only="formReadOnly"
-      :saving="view.isLoading.value"
-      @submit="handleSave"
-      @cancel="closeForm"
-    >
-      <template v-if="formShortcuts" #actions>
-        <template v-if="!formReadOnly">
-          <button type="submit" :disabled="view.isLoading.value">{{ labels.save }}</button>
-          <button type="button" :disabled="view.isLoading.value" @click="saveAnd('edit')">{{ labels.saveAndEdit }}</button>
-          <button v-if="canCreate" type="button" :disabled="view.isLoading.value" @click="saveAnd('new')">{{ labels.saveAndNew }}</button>
+    <slot v-if="view.showForm.value" name="form" :view="view" :read-only="formReadOnly" :close="closeForm">
+      <Form
+        :view="view.formView"
+        :read-only="formReadOnly"
+        :saving="view.isLoading.value"
+        :title="formShortcuts ? formTitle : undefined"
+        @submit="handleSave"
+        @cancel="closeForm"
+      >
+        <template v-if="formShortcuts" #actions>
+          <template v-if="!formReadOnly">
+            <button type="submit" class="dynamia-form-save" :disabled="view.isLoading.value">
+              <i class="dynamia-action-icon fa fa-save" aria-hidden="true" /><span>{{ labels.save }}</span>
+            </button>
+            <button type="button" class="dynamia-form-save-edit" :disabled="view.isLoading.value" @click="saveAnd('edit')">
+              <i class="dynamia-action-icon fa fa-save" aria-hidden="true" /><span>{{ labels.saveAndEdit }}</span>
+            </button>
+            <button v-if="canCreate" type="button" class="dynamia-form-save-new" :disabled="view.isLoading.value" @click="saveAnd('new')">
+              <i class="dynamia-action-icon fa fa-save" aria-hidden="true" /><span>{{ labels.saveAndNew }}</span>
+            </button>
+          </template>
+          <slot v-if="!formReadOnly" name="form-actions" :view="view.formView" :mode="view.mode.value" />
+          <button type="button" class="dynamia-form-cancel" @click="closeForm">
+            <i class="dynamia-action-icon fa fa-ban" aria-hidden="true" /><span>{{ labels.cancel }}</span>
+          </button>
         </template>
-        <button type="button" @click="closeForm">{{ labels.cancel }}</button>
-      </template>
-    </Form>
+      </Form>
+    </slot>
 
     <div v-if="view.isLoading.value" class="dynamia-crud-loading">
       <slot name="loading"><span>{{ labels.saving }}</span></slot>
@@ -188,11 +259,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { cellValue } from './cellValue.js';
+import { computed, ref, watchEffect } from 'vue';
+import { plainValue } from './cellValue.js';
+import FiltersPanel from './filters/FiltersPanel.vue';
 import { downloadText, toCsv } from './csv.js';
+import { treeColumns } from './treeColumns.js';
 import type { ActionMetadata, DynamiaClient } from '@dynamia-tools/sdk';
-import { ClientActionRegistry, type ActionExecutionErrorEvent, type ActionExecutionEvent, type TreeNode } from '@dynamia-tools/ui-core';
+import { ClientActionRegistry, recordName, type ActionExecutionErrorEvent, type ActionExecutionEvent, type TreeNode } from '@dynamia-tools/ui-core';
 import type { VueCrudView } from '../views/VueCrudView.js';
 import Form from './Form.vue';
 import Table from './Table.vue';
@@ -205,8 +278,10 @@ import {
   isDeleteCrudAction,
   isEditCrudAction,
   isSaveCrudAction,
+  matchesActionIdentity,
 } from '../actions/crudActionUtils.js';
 import { useCrudOptions } from '../composables/useCrudOptions.js';
+import { errorMessage } from '../utils/errorMessage.js';
 
 const props = withDefaults(defineProps<{
   /** The VueCrudView instance to render */
@@ -258,14 +333,64 @@ const resolvedActions = computed(() => {
  */
 const { labels, toolbarRowActions, formShortcuts, viewAndExport } = useCrudOptions();
 const selected = computed(() => {
+  const tree = props.view.treeView;
+  if (tree) return tree.selectedNode.value ? tree.selectedNode.value.data ?? tree.selectedNode.value : null;
   const row = props.view.tableView?.selectedItem.value;
   // A row of a previous page or search is no longer selected
   return row && props.view.tableView?.rows.value.includes(row) ? row : null;
 });
-const formTitle = computed(() => {
-  const verb = viewing.value ? labels.view : props.view.mode.value === 'create' ? labels.createTitle : labels.editTitle;
-  return `${verb} ${props.view.entityMetadata?.name ?? ''}`.trim();
+/** The entity as ZK names it: the localized name of the server, else the class name split into words */
+const entityName = computed(() => {
+  const metadata = props.view.entityMetadata as { name?: string; localizedName?: string } | null;
+  return metadata?.localizedName ?? (metadata?.name ?? '').replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2');
 });
+/** The record as ZK titles it when seeing it: its name, when the loaded values carry one */
+const viewedName = computed(() => recordName(props.view.formView.values.value as Record<string, unknown>));
+const formTitle = computed(() => {
+  if (viewing.value && viewedName.value) return viewedName.value;
+  const verb = viewing.value ? labels.view : props.view.mode.value === 'create' ? labels.createTitle : labels.editTitle;
+  return `${verb} ${entityName.value}`.trim();
+});
+
+// With the row actions in the toolbar, "New" on a tree creates under the selected record, as ZK does
+watchEffect(() => { props.view.newUnderSelection = toolbarRowActions; });
+
+// ── Toolbar of the desktop layout ───────────────────────────────────────────
+
+const desktop = computed(() => toolbarRowActions && props.view.showDataSet.value);
+const actionProps = computed(() => ({
+  view: props.view,
+  client: props.client,
+  autoExecute: props.autoExecuteActions,
+  entityClassName: props.view.getEntityClassName() ?? undefined,
+}));
+const selectionProps = computed(() => ({ ...actionProps.value, request: { data: selected.value } }));
+
+const rendererOf = (action: ActionMetadata) => ClientActionRegistry.resolve(action)?.renderer ?? action.renderer;
+const createActions = computed(() => toolbarActions.value.filter(isCreateCrudAction));
+const filterActions = computed(() => toolbarActions.value.filter(action => rendererOf(action) === 'filters'));
+// The find action is the search box at the end of the row, so it is not drawn twice
+const otherToolbarActions = computed(() => toolbarActions.value.filter(
+  action => !isCreateCrudAction(action) && !['filters', 'find'].includes(rendererOf(action) ?? '')));
+const editAndDeleteActions = computed(() => [
+  ...menuActions.value.filter(isEditCrudAction),
+  ...menuActions.value.filter(isDeleteCrudAction),
+]);
+const otherRowActions = computed(() => menuActions.value.filter(action => !isEditCrudAction(action) && !isDeleteCrudAction(action)
+  // the View button of this component stands for the one of the server
+  && !(viewAndExport && matchesActionIdentity(action, 'viewdataaction', 'viewdata', 'view'))));
+
+/** What the search box searches: a table always, a tree when the page has a find action */
+const searchable = computed(() => props.view.tableView
+  ?? (toolbarActions.value.some(action => rendererOf(action) === 'find') ? props.view.treeView : null));
+function search(event: Event) {
+  void searchable.value?.search((event.target as HTMLInputElement).value.trim());
+}
+
+/** The root row of a tree, as ZK: `rootLabel` of the CRUD view, else the entity */
+const rootLabel = computed(() => toolbarRowActions
+  ? String(props.view.descriptor.params?.['rootLabel'] ?? entityName.value)
+  : undefined);
 
 async function saveAnd(next: 'edit' | 'new') {
   if (!props.view.formView.validate()) return;
@@ -344,19 +469,30 @@ function refreshBranch() {
 }
 
 const exporting = ref(false);
+/** `actions: { ExportCSVAction: { enabled: false } }` of the CRUD descriptor: the page exports its own way */
+const exportDisabled = computed(() => {
+  const actions = props.view.descriptor.params?.['actions'] as Record<string, { enabled?: unknown } | null> | undefined;
+  return ['ExportCSVAction', 'ExportExcelAction'].some(id => String(actions?.[id]?.enabled) === 'false');
+});
+const exportColumns = computed(() => {
+  const tree = props.view.treeView;
+  if (tree) return treeColumns(tree);
+  return props.view.tableView?.getResolvedColumns().filter(column => column.resolvedVisible) ?? [];
+});
+const canExport = computed(() => viewAndExport && !exportDisabled.value && !!props.view.exportRows
+  && (!!props.view.tableView || exportColumns.value.length > 0));
 async function exportList() {
-  const table = props.view.tableView;
-  if (!table || !props.view.exportRows) return;
+  if (!props.view.exportRows) return;
   exporting.value = true;
   try {
-    const columns = table.getResolvedColumns().filter(column => column.resolvedVisible);
+    const columns = exportColumns.value;
     const rows = await props.view.exportRows();
     downloadText(
       `${props.view.entityMetadata?.name ?? 'export'}.csv`,
-      toCsv(columns.map(column => column.resolvedLabel), rows.map(row => columns.map(column => cellValue(row, column)))),
+      toCsv(columns.map(column => column.resolvedLabel), rows.map(row => columns.map(column => plainValue(row, column)))),
     );
   } catch (e) {
-    props.view.errorMessage.value = String(e);
+    props.view.errorMessage.value = errorMessage(e);
   } finally {
     exporting.value = false;
   }

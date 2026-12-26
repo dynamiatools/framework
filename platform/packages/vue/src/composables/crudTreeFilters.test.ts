@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { DynamiaClient } from '@dynamia-tools/sdk';
+import { ClientActionRegistry, registerBuiltinCrudActions } from '@dynamia-tools/ui-core';
 import type { NavigationNode } from '@dynamia-tools/sdk';
 import { useCrudPage } from './useCrudPage.js';
 import Crud from '../components/Crud.vue';
@@ -29,12 +30,18 @@ function server(views: unknown[], context: Record<string, unknown> = {}) {
     else if (path.endsWith('/_context')) body = context;
     else if (path.endsWith('/_tree')) {
       const parent = call.url.searchParams.get('parent');
-      body = { data: parent === null ? [{ id: '1', label: 'Root' }] : parent === '1' ? [{ id: '2', label: 'Child' }] : [] };
+      const search = call.url.searchParams.get('_q');
+      const root = { id: '1', label: 'Root', data: { id: 1, name: 'Root', active: true, tax: 1500, printer: { id: 7, name: 'Kitchen' } } };
+      const child = { id: '2', label: 'Child', data: { id: 2, name: 'Child' } };
+      const matches = search === 'chi' ? [child] : search === 'both' ? [root, child] : [];
+      body = { data: search !== null ? matches : parent === null ? [root] : parent === '1' ? [child] : [] };
     } else body = { content: [], total: 0, page: 1, pageSize: 50, totalPages: 1 };
     return { ok: status < 300, status, statusText: 'x', headers: { get: () => 'application/json' }, json: async () => body } as unknown as Response;
   });
   return { calls, client: new DynamiaClient({ baseUrl: 'https://app.test', fetch: fetch as never }) };
 }
+
+registerBuiltinCrudActions();
 
 async function open(client: DynamiaClient) {
   let page!: ReturnType<typeof useCrudPage>;
@@ -54,6 +61,25 @@ const treeViews = [
   { view: 'form', beanClass: 'Line', fields: [{ name: 'title' }], params: {} },
 ];
 const items = (crud: ReturnType<typeof mount>) => crud.findAll('[role="treeitem"]');
+const gridViews = [
+  treeViews[0],
+  {
+    view: 'tree', beanClass: 'Line', params: {}, fields: [
+      { name: 'name', label: 'Line', params: { header: { width: '350px' } } },
+      { name: 'active', label: 'Active', fieldClass: 'java.lang.Boolean' },
+      { name: 'tax', label: 'Tax', params: { converter: 'converters.CurrencySimple', header: { align: 'right' } } },
+      { name: 'printer', label: 'Printer' },
+      { name: 'hidden', visible: false },
+    ],
+  },
+  treeViews[1],
+];
+const rows = (crud: ReturnType<typeof mount>) => crud.findAll('tbody [role="row"]');
+const find = async (view: Awaited<ReturnType<typeof open>>['view'], text: string) => {
+  await ClientActionRegistry.resolve({ id: 'FindAction', name: 'Find' } as never)!
+    .execute({ request: { data: text }, view } as never);
+  await flushPromises();
+};
 const press = async (crud: ReturnType<typeof mount>, index: number, key: string) => {
   await items(crud)[index]!.trigger('keydown', { key });
   await flushPromises();
@@ -109,6 +135,68 @@ describe('tree CrudPage', () => {
     expect(post.url.searchParams.get('parent')).toBe('1');
     expect(post.body).toMatchObject({ title: 'New line', parentLine: { id: 1 } });
     expect(view.treeView!.expandedIds.value.has('1')).toBe(true);
+    crud.unmount();
+  });
+});
+
+describe('tree grid', () => {
+  it('draws the columns of the tree view, indented by level, with the actions in the row', async () => {
+    const { client } = server(gridViews);
+    const { crud } = await open(client);
+
+    expect(crud.find('[role="treegrid"]').exists()).toBe(true);
+    expect(crud.findAll('[role="columnheader"]').map(h => h.text()).slice(0, 4)).toEqual(['Line', 'Active', 'Tax', 'Printer']);
+    expect(crud.findAll('[role="columnheader"]')[0]!.attributes('style')).toContain('width: 350px');
+    const cells = rows(crud)[0]!.findAll('[role="gridcell"]');
+    expect(cells[0]!.text()).toContain('Root');
+    await vi.waitFor(() => expect(cells[1]!.find('input[type="checkbox"]').exists()).toBe(true));
+    expect(cells[2]!.text()).toBe(new Intl.NumberFormat().format(1500));
+    expect(cells[2]!.attributes('style')).toContain('text-align: right');
+    expect(cells[3]!.text()).toBe('Kitchen');
+    expect(cells.at(-1)!.find('.dynamia-tree-actions button').exists()).toBe(true);
+
+    await rows(crud)[0]!.trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(rows(crud)[1]!.attributes('aria-level')).toBe('2');
+    const indent = rows(crud)[1]!.findAll('.dynamia-tree-indent');
+    expect(indent).toHaveLength(1);
+    expect(indent[0]!.attributes('style')).toContain('--dynamia-tree-indent');
+    crud.unmount();
+  });
+
+  it('shows the matches and brings the expanded tree back when the search is cleared', async () => {
+    const { client, calls } = server(gridViews);
+    const { view, crud } = await open(client);
+    await rows(crud)[0]!.trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+
+    calls.length = 0;
+    await find(view, 'chi');
+    expect(calls.map(c => c.url.searchParams.get('_q'))).toEqual(['chi']);
+    expect(rows(crud)).toHaveLength(1);
+    expect(rows(crud)[0]!.text()).toContain('Child');
+    expect(rows(crud)[0]!.attributes('aria-level')).toBe('1');
+
+    await find(view, 'nothing');
+    expect(rows(crud)).toHaveLength(0);
+    expect(crud.find('.dynamia-tree-empty').text()).toBe('No records found');
+
+    calls.length = 0;
+    await find(view, '');
+    expect(calls.map(c => c.url.searchParams.get('parent'))).toEqual([null, '1']);
+    expect(rows(crud)).toHaveLength(2);
+    crud.unmount();
+  });
+
+  it('moves a match under its parent when the parent is expanded', async () => {
+    const { client } = server(gridViews);
+    const { view, crud } = await open(client);
+
+    await find(view, 'both');
+    expect(rows(crud)).toHaveLength(2);
+    await rows(crud)[0]!.trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(rows(crud).map(r => r.attributes('aria-level'))).toEqual(['1', '2']);
     crud.unmount();
   });
 });

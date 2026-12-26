@@ -7,15 +7,15 @@
       <table class="dynamia-table-grid dynamia-crudview-table">
         <thead>
           <tr>
-            <th v-for="col in columns" :key="col.name" class="dynamia-table-header">{{ col.resolvedLabel }}</th>
+            <th v-for="col in columns" :key="col.name" class="dynamia-table-header" v-bind="columnAttrs(col, 'header')">{{ col.resolvedLabel }}</th>
             <th v-if="editable" class="dynamia-table-actions-header"><span class="dynamia-sr-only">{{ labels.actions }}</span></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(row, index) in rows" :key="index" class="dynamia-table-row">
-            <td v-for="col in columns" :key="col.name" class="dynamia-table-cell">
+            <td v-for="col in columns" :key="col.name" class="dynamia-table-cell" v-bind="columnAttrs(col, 'cell')">
               <Field v-if="isCellComponent(col)" :field="col" :model-value="getPath(row, col.name)" read-only />
-              <template v-else>{{ cellValue(row, col) }}</template>
+              <template v-else>{{ cellValue(row, col, format) }}</template>
             </td>
             <td v-if="editable" class="dynamia-table-actions-cell">
               <button type="button" class="dynamia-crudview-edit" @click="open(index)">{{ labels.edit ?? 'Edit' }}</button>
@@ -51,7 +51,9 @@ import { useCrudOptions } from '../../composables/useCrudOptions.js';
 import { cellValue } from '../cellValue.js';
 import Dialog from '../Dialog.vue';
 import { isCellComponent } from './fieldComponents.js';
+import { columnAttrs } from '../columnAttrs.js';
 import { FORM_VIEW_KEY } from './formContext.js';
+import { errorMessage } from '../../utils/errorMessage.js';
 
 // Both import this field through the component registry: loaded lazily to break the cycle
 const Form = defineAsyncComponent(() => import('../Form.vue'));
@@ -68,7 +70,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: unknown[]] }>();
 
 const client = useDynamiaClient();
 const owner = inject(FORM_VIEW_KEY, null);
-const { labels } = useCrudOptions();
+const { labels, format } = useCrudOptions();
 
 const rows = computed(() => (Array.isArray(props.modelValue) ? props.modelValue : []) as Record<string, unknown>[]);
 const editable = computed(() => !props.readOnly
@@ -102,7 +104,7 @@ onMounted(async () => {
     form.value = childForm(descriptor);
     columns.value = FieldResolver.resolveFields(table?.fields ? childForm(table) : form.value, null);
   } catch (e) {
-    loadError.value = String(e);
+    loadError.value = errorMessage(e);
   }
 });
 

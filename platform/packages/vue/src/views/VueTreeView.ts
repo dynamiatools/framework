@@ -5,9 +5,13 @@ import type { Ref } from 'vue';
 import { TreeView } from '@dynamia-tools/ui-core';
 import type { TreeNode, TreeLoader } from '@dynamia-tools/ui-core';
 import type { ViewDescriptor, EntityMetadata } from '@dynamia-tools/sdk';
+import { errorMessage } from '../utils/errorMessage.js';
 
-/** Reads the roots of a tree, or the children of the node `parentId`. */
-export type BranchLoader = (parentId?: string) => Promise<TreeNode[]>;
+/**
+ * Reads the roots of a tree, or the children of the node `parentId`. With `search` or `filters` (and no parent) it reads
+ * the nodes that match them, from any level.
+ */
+export type BranchLoader = (parentId?: string, search?: string, filters?: Record<string, unknown>) => Promise<TreeNode[]>;
 
 /**
  * Vue-reactive extension of {@link TreeView}.
@@ -39,7 +43,12 @@ export class VueTreeView extends TreeView {
   /** Ids of the nodes whose children are already loaded, when a branch loader is set */
   readonly loadedIds: Ref<Set<string>> = ref(new Set());
 
+  /** Reactive search text; while it is not empty the nodes are the matches */
+  readonly searchQuery: Ref<string> = ref('');
+
   private branchLoader?: BranchLoader;
+  /** The nodes that were expanded before searching */
+  private expandedBeforeSearch: Set<string> | null = null;
   private generation = 0;
   private readonly pending = new Set<string>();
 
@@ -59,8 +68,16 @@ export class VueTreeView extends TreeView {
   setBranchLoader(loader: BranchLoader): void {
     this.branchLoader = loader;
     this.setLoader(async () => {
+      const generation = this.generation;
       const loaded = new Set<string>();
-      const nodes = await this.withExpanded(await loader(), loaded);
+      const search = this.searchQuery.value;
+      const filters = this.getFilters();
+      const found = Object.keys(filters).length > 0
+        ? loader(undefined, search, filters)
+        : search ? loader(undefined, search) : loader();
+      const nodes = await this.withExpanded(await found, loaded);
+      // a newer load started meanwhile: its nodes stay
+      if (generation !== this.generation) return { nodes: this.state.nodes };
       this.loadedIds.value = loaded;
       return { nodes };
     });
@@ -78,15 +95,47 @@ export class VueTreeView extends TreeView {
       // a full load started meanwhile reads this branch too
       if (generation !== this.generation) return;
       const old = this.descendants(node.id);
-      this.state.nodes = [...this.state.nodes.filter(n => !old.has(n.id)), ...added];
+      // a search match that is also a child moves under its parent
+      const replaced = new Set(added.map(n => n.id));
+      this.state.nodes = [...this.state.nodes.filter(n => !old.has(n.id) && !replaced.has(n.id)), ...added];
       this.nodes.value = [...this.state.nodes];
       this.loadedIds.value = new Set([...this.loadedIds.value].filter(id => !old.has(id)).concat([...loaded]));
       this.dropMissingSelection();
     } catch (e) {
-      this.errorMessage.value = String(e);
+      this.errorMessage.value = errorMessage(e);
     } finally {
       this.pending.delete(node.id);
     }
+  }
+
+  /**
+   * Shows the nodes that match the text, all closed; an empty text shows the tree again, with the nodes that were expanded
+   * before searching.
+   */
+  override async search(query: string): Promise<void> {
+    this.showMatches(query !== '' || Object.keys(this.getFilters()).length > 0);
+    this.searchQuery.value = query;
+    // the view shows the error
+    await super.search(query).catch(() => {});
+  }
+
+  /** The advanced search: shows the matches as {@link search} does, and combines with its text. */
+  override async setFilters(filters: Record<string, unknown>): Promise<void> {
+    const filtering = Object.values(filters).some(value => value !== undefined && value !== null && String(value).trim() !== '');
+    this.showMatches(filtering || this.searchQuery.value !== '');
+    await super.setFilters(filters).catch(() => {});
+  }
+
+  /** Matches are shown all closed; without them the nodes that were expanded before are expanded again. */
+  private showMatches(matching: boolean): void {
+    if (matching) {
+      this.expandedBeforeSearch ??= this.state.expandedNodeIds;
+      this.state.expandedNodeIds = new Set();
+    } else if (this.expandedBeforeSearch) {
+      this.state.expandedNodeIds = this.expandedBeforeSearch;
+      this.expandedBeforeSearch = null;
+    }
+    this.expandedIds.value = new Set(this.state.expandedNodeIds);
   }
 
   /** Marks a node as expanded without reading it: the next {@link load} does. */
@@ -108,7 +157,9 @@ export class VueTreeView extends TreeView {
         all.push(...await this.children(node.id));
       }
     }
-    return all;
+    // a search match that is also a child moves under its parent
+    const last = new Map(all.map((node, index) => [node.id, index]));
+    return all.filter((node, index) => last.get(node.id) === index);
   }
 
   private descendants(id: string): Set<string> {
@@ -148,7 +199,7 @@ export class VueTreeView extends TreeView {
       this.nodes.value = [...super.getNodes()];
       if (this.lazy) this.dropMissingSelection();
     } catch (e) {
-      this.errorMessage.value = String(e);
+      this.errorMessage.value = errorMessage(e);
       throw e;
     } finally {
       this.isLoading.value = false;

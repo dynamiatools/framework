@@ -58,7 +58,7 @@ export type { UseFormOptions } from './composables/useForm.js';
 export { useTable } from './composables/useTable.js';
 export type { UseTableOptions } from './composables/useTable.js';
 export { provideCrudOptions, useCrudOptions } from './composables/useCrudOptions.js';
-export type { CrudLabels, CrudOptions } from './composables/useCrudOptions.js';
+export type { CrudFormat, CrudLabels, CrudOptions } from './composables/useCrudOptions.js';
 export { useCrud } from './composables/useCrud.js';
 export type { UseCrudOptions } from './composables/useCrud.js';
 export { useCrudPage } from './composables/useCrudPage.js';

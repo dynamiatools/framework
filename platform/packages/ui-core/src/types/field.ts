@@ -37,6 +37,8 @@ export const FieldComponent = {
     Multipickerbox: 'multipickerbox',
     Viewer: 'viewer',
     Textareabox: 'textareabox',
+    /** A colour chosen from a list, as the ZK `Colorbox` */
+    Colorbox: 'colorbox',
     HtmlEditor: 'htmleditor',
     ColorPicker: 'colorpicker',
     NumberRangeBox: 'numberrangebox',

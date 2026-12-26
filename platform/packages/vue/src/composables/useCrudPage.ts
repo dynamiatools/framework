@@ -17,6 +17,7 @@ import { isCreateCrudAction, isDeleteCrudAction, isEditCrudAction } from '../act
 import { dispatchCrudDelete, dispatchCrudSave } from '../actions/crudActionDispatch.js';
 import { mergePageActions } from '../actions/pageActions.js';
 import { toQuerySpec, toRestQuery } from '../actions/crudQuery.js';
+import { errorMessage } from '../utils/errorMessage.js';
 
 // An export reads at most 20 000 records
 const EXPORT_PAGE_SIZE = 200;
@@ -130,6 +131,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
 
       if (formContext?.operations) crudView.operations.value = formContext.operations;
       crudView.defaults = (formContext?.defaults ?? {}) as Record<string, unknown>;
+      crudView.filtersDescriptor = context.filtersDescriptor ?? null;
 
       // The list rows carry only the table columns: load the complete entity when editing starts.
       crudView.setEntityLoader(async (row) => {
@@ -145,22 +147,26 @@ export function useCrudPage(options: UseCrudPageOptions) {
         return spec ? api.find(spec) : api.findAll(toRestQuery(params));
       };
 
+      // Every record of the list endpoint, with the page restrictions of the server
+      const listAll = async (params: Record<string, unknown>) => {
+        const rows: unknown[] = [];
+        for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
+          const result = await loadList({ ...params, page, size: EXPORT_PAGE_SIZE });
+          rows.push(...result.content);
+          if (page >= result.totalPages) break;
+        }
+        return rows;
+      };
+
       if (crudView.tableView) {
         let lastParams: Record<string, unknown> = {};
-        crudView.exportRows = async () => {
-          const rows: unknown[] = [];
-          for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
-            const result = await loadList({ ...lastParams, page, size: EXPORT_PAGE_SIZE });
-            rows.push(...result.content);
-            if (page >= result.totalPages) break;
-          }
-          return rows;
-        };
+        crudView.exportRows = () => listAll(lastParams);
         crudView.tableView.setLoader(async (params) => {
           lastParams = params;
           const result = await loadList(params);
           return {
             rows: result.content,
+            totals: result.totals,
             pagination: {
               page: result.page,
               pageSize: result.pageSize,
@@ -171,12 +177,26 @@ export function useCrudPage(options: UseCrudPageOptions) {
           };
         });
       } else if (crudView.treeView) {
-        crudView.treeView.setBranchLoader(async (parentId) =>
-          (await api.tree(parentId)).map(({ id, label }) => ({
+        const tree = crudView.treeView;
+        // A tree lists every record in pages of the list, not node by node; a search is what the tree already answers,
+        // flat and in one request
+        const matches = (search: string | undefined, filters: Record<string, unknown> = {}) => ({
+          ...(search ? { search } : {}),
+          ...(Object.keys(filters).length > 0 ? { filters: toQuerySpec(filters, fieldClassOf)?.filters } : {}),
+        });
+        crudView.exportRows = async () => {
+          const search = tree.searchQuery.value;
+          if (!search && Object.keys(tree.getFilters()).length === 0) return listAll({});
+          return (await api.tree(undefined, matches(search, tree.getFilters())))
+            .slice(0, EXPORT_PAGE_SIZE * EXPORT_MAX_PAGES)
+            .map(node => node.data ?? {});
+        };
+        tree.setBranchLoader(async (parentId, search, filters) =>
+          (await api.tree(parentId, matches(search, filters))).map(({ id, label, data }) => ({
             id,
             label,
             // numeric like the id of the full record, which replaces it in the form
-            data: { id: /^\d+$/.test(id) ? Number(id) : id },
+            data: { id: /^\d+$/.test(id) ? Number(id) : id, ...data },
           })));
       }
 
@@ -213,7 +233,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
         try {
           await crudView.dataSetView.load();
         } catch (e) {
-          crudView.errorMessage.value = String(e);
+          crudView.errorMessage.value = errorMessage(e);
         }
       });
 
@@ -227,13 +247,14 @@ export function useCrudPage(options: UseCrudPageOptions) {
             && !(await confirmManager.confirm({
               message: options.confirmDeleteMessage ?? 'Delete this record?', confirmLabel: labels.yes, cancelLabel: labels.no,
             }))) return;
+          crudView.errorMessage.value = null;
           crudView.isLoading.value = true;
           try {
             if (id == null) throw new Error(`Cannot delete entity: "id" field is missing`);
             await dispatchCrudDelete(dispatchCtx, id);
             await crudView.dataSetView.load();
           } catch (e) {
-            crudView.errorMessage.value = String(e);
+            crudView.errorMessage.value = errorMessage(e);
           } finally {
             crudView.isLoading.value = false;
           }
@@ -251,7 +272,7 @@ export function useCrudPage(options: UseCrudPageOptions) {
 
       view.value = crudView;
     } catch (e) {
-      error.value = String(e);
+      error.value = errorMessage(e);
     } finally {
       loading.value = false;
     }

@@ -34,6 +34,11 @@ export function toQuerySpec(params: Record<string, unknown>, fieldClassOf: (fiel
   const list: CrudFilter[] = Array.isArray(filters) ? [...(filters as CrudFilter[])] : [];
   for (const [field, value] of Object.entries(rest)) {
     if (value === undefined || value === null || String(value).trim() === '') continue;
+    // the advanced search sends each filter with its operator
+    if (typeof value === 'object' && 'op' in value) {
+      list.push({ ...(value as Omit<CrudFilter, 'field'>), field });
+      continue;
+    }
     list.push({ field, op: fieldClassOf(field) === 'java.lang.String' ? 'like' : 'eq', value: value as string | number | boolean });
   }
   if (list.length === 0) return null;

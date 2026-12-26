@@ -7,6 +7,7 @@
 import { computed } from 'vue';
 import { entityDisplayLabel } from '@dynamia-tools/ui-core';
 import type { ResolvedField } from '@dynamia-tools/ui-core';
+import { isUnresolvedReference } from '../cellValue.js';
 
 const props = defineProps<{
   field: ResolvedField;
@@ -16,6 +17,7 @@ const props = defineProps<{
 }>();
 
 const displayLabel = computed(() => {
+  if (isUnresolvedReference(props.field, props.modelValue)) return '';
   const labelField = props.params?.['field'] as string | undefined;
   return entityDisplayLabel(props.modelValue, labelField);
 });

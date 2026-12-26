@@ -24,6 +24,7 @@ const BUILTIN: Record<string, Loader> = {
   [FieldComponents.CoolLabel]: () => import('./CoolLabel.vue'),
   [FieldComponents.Link]: () => import('./Link.vue'),
   [FieldComponents.Textareabox]: () => import('./Textareabox.vue'),
+  [FieldComponents.Colorbox]: () => import('./Colorbox.vue'),
   // The child records of a master-detail form
   crudview: () => import('./CrudViewField.vue'),
   [FieldComponents.ProviderPickerbox]: () => import('./ProviderPickerbox.vue'),
@@ -45,7 +46,7 @@ const BUILTIN: Record<string, Loader> = {
 const INPUT_ONLY = new Set<string>([
   FieldComponents.Textbox, FieldComponents.Intbox, FieldComponents.Longbox, FieldComponents.Decimalbox,
   FieldComponents.Spinner, FieldComponents.Doublespinner, FieldComponents.Combobox, FieldComponents.Datebox,
-  FieldComponents.Timebox, FieldComponents.Textareabox, FieldComponents.EntityPicker,
+  FieldComponents.Timebox, FieldComponents.Textareabox, FieldComponents.Colorbox, FieldComponents.EntityPicker,
   FieldComponents.EntityRefPicker, FieldComponents.EntityRefMultiPicker, 'crudview', FieldComponents.ProviderPickerbox,
   FieldComponents.ProviderMultiPickerbox, FieldComponents.Multipickerbox, FieldComponents.Viewer,
 ]);

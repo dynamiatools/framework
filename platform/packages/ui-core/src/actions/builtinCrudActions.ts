@@ -10,6 +10,7 @@
 import type { ClientAction } from './ClientAction.js';
 import { ClientActionRegistry } from './ClientAction.js';
 import { CrudView } from '../view/CrudView.js';
+import { TreeView } from '../view/TreeView.js';
 import type { View } from '../view/View.js';
 
 /** @internal Narrows a ClientActionContext's `view` to a CrudView, or null when not one. */
@@ -55,8 +56,10 @@ const findAction: ClientAction = {
   applicableState: 'READ',
   renderer: 'find',
   async execute({ request, view }) {
-    const table = asCrudView(view)?.tableView;
-    await table?.search(typeof request.data === 'string' ? request.data.trim() : '');
+    const crudView = asCrudView(view);
+    const dataSet = crudView?.dataSetView;
+    const target = dataSet instanceof TreeView ? dataSet : crudView?.tableView;
+    await target?.search(typeof request.data === 'string' ? request.data.trim() : '');
   },
 };
 
@@ -70,9 +73,11 @@ const filtersAction: ClientAction = {
   applicableState: 'READ',
   renderer: 'filters',
   async execute({ request, view }) {
-    const table = asCrudView(view)?.tableView;
+    const crudView = asCrudView(view);
+    const dataSet = crudView?.dataSetView;
+    const target = dataSet instanceof TreeView ? dataSet : crudView?.tableView;
     const values = request.data && typeof request.data === 'object' ? (request.data as Record<string, unknown>) : {};
-    await table?.setFilters(values);
+    await target?.setFilters(values);
   },
 };
 

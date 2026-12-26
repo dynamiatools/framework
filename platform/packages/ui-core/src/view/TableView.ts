@@ -7,6 +7,13 @@ import type { ResolvedField } from '../types/field.js';
 import type { TableState, SortDirection } from '../types/state.js';
 import { FieldResolver } from '../resolvers/FieldResolver.js';
 
+/** What a table loader answers: a page of rows, and the footer totals of the whole query by field name. */
+export interface TableLoadResult {
+  rows: unknown[];
+  pagination: CrudPageable | null;
+  totals?: Record<string, unknown> | undefined;
+}
+
 /**
  * DataSetView implementation for tabular data.
  * Handles column resolution, row data, pagination, sorting and search.
@@ -23,10 +30,11 @@ export class TableView extends DataSetView {
 
   private _resolvedColumns: ResolvedField[] = [];
   private _readOnly = false;
+  private _totals: Record<string, unknown> = {};
   private _filters: Record<string, unknown> = {};
   private _queryFilters: Record<string, CrudFilter> = {};
   private _crudPath?: string;
-  private _tableLoader?: (params: Record<string, unknown>) => Promise<{ rows: unknown[]; pagination: CrudPageable | null }>;
+  private _tableLoader?: (params: Record<string, unknown>) => Promise<TableLoadResult>;
 
   constructor(descriptor: ViewDescriptor, entityMetadata: EntityMetadata | null = null) {
     super(ViewTypes.Table, descriptor, entityMetadata);
@@ -85,9 +93,11 @@ export class TableView extends DataSetView {
     this.state.error = null;
     try {
       if (this._tableLoader) {
-        const result = await this._tableLoader({ ...params, ...this._buildQueryParams() });
+        // what the caller asks for (the page to go to) wins over the current state
+        const result = await this._tableLoader({ ...this._buildQueryParams(), ...params });
         this.state.rows = result.rows;
         this.state.pagination = result.pagination;
+        this._totals = result.totals ?? {};
         this.emit('load', this.state.rows);
       }
     } catch (e) {
@@ -106,7 +116,7 @@ export class TableView extends DataSetView {
   getCrudPath(): string | undefined { return this._crudPath; }
 
   /** Set a custom loader function for fetching rows */
-  setLoader(loader: (params: Record<string, unknown>) => Promise<{ rows: unknown[]; pagination: CrudPageable | null }>): void {
+  setLoader(loader: (params: Record<string, unknown>) => Promise<TableLoadResult>): void {
     this._tableLoader = loader;
   }
 
@@ -193,6 +203,9 @@ export class TableView extends DataSetView {
 
   /** Get current rows */
   getRows(): unknown[] { return this.state.rows; }
+
+  /** Footer totals of the last load, by field name */
+  getTotals(): Record<string, unknown> { return this._totals; }
 
   /** Get current pagination state */
   getPagination(): CrudPageable | null { return this.state.pagination; }
