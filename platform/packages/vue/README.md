@@ -62,6 +62,23 @@ yarn add @dynamia-tools/vue @dynamia-tools/ui-core @dynamia-tools/sdk vue
 
 ---
 
+## Master-detail forms
+
+A form field with `component: crudview` (a child collection, as in ZK) is edited in place: `DynamiaCrudPage` lists the
+records with the child's `table` descriptor and adds, edits and removes them with its `form` descriptor, which the child
+entity needs. They travel with the parent in one save:
+
+```json
+{ "number": "A-2", "lines": { "save": [{ "id": 5, "quantity": 3 }, { "quantity": 1 }], "delete": [6] } }
+```
+
+Records the request does not name are left untouched, and so is the whole collection when the property is missing or is a
+plain array. The server writes parent and children in one transaction, applies the `CrudRules` of the child and refuses an
+id that is not a child of that parent. Only the REST CRUD of a page and the save action of a page accept it, and only one
+level: a `crudview` inside the child form is not shown, and sending its changes is refused.
+
+---
+
 ## Plugin Setup
 
 Register the plugin once in your application entry point. It registers all built-in view renderers, view factories and global components:

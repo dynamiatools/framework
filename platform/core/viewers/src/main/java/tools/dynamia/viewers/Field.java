@@ -42,7 +42,7 @@ import java.util.Map;
  * @author Mario A. Serrano Leones
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@JsonPropertyOrder({"name", "label", "localizedLabel", "description", "localizedDescription", "fieldClass", "componentClass", "component", "visible", "index", "entity",
+@JsonPropertyOrder({"name", "label", "localizedLabel", "description", "localizedDescription", "fieldClass", "componentClass", "component", "visible", "subview", "index", "entity",
         "enum", "value", "required", "action", "icon", "showIconOnly", "params"})
 public class Field implements Serializable, Indexable, Cloneable {
 
@@ -64,6 +64,8 @@ public class Field implements Serializable, Indexable, Cloneable {
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     private Map<String, Object> params = new HashMap<>();
     private boolean visible = true;
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    private boolean subview;
     @JsonIgnore
     private PropertyInfo propertyInfo;
     @JsonIgnore
@@ -473,6 +475,24 @@ public class Field implements Serializable, Indexable, Cloneable {
      */
     public void setVisible(boolean visible) {
         this.visible = visible;
+        this.subview = false;
+    }
+
+    /**
+     * Whether a field with {@code visible == false} is still shown to the user, outside the form grid (ZK draws a
+     * child list as a tab). Clients without that split must draw it.
+     */
+    public boolean isSubview() {
+        return subview;
+    }
+
+    /**
+     * Marks a hidden field as shown elsewhere. Call it after {@link #setVisible(boolean)}, which clears the mark.
+     *
+     * @param subview the mark
+     */
+    public void setSubview(boolean subview) {
+        this.subview = subview;
     }
 
     /**
@@ -510,6 +530,7 @@ public class Field implements Serializable, Indexable, Cloneable {
         p.setPropertyInfo(propertyInfo);
         p.setComponent(component);
         p.setVisible(visible);
+        p.setSubview(subview);
         p.setIndex(index);
         p.setValue(value);
         p.setFieldClass(fieldClass);

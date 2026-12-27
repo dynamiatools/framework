@@ -26,12 +26,14 @@ export const VueButtonActionRenderer = defineComponent({
     trigger: (_payload?: ActionTriggerPayload) => true,
   },
   setup(props, { emit }) {
+    const name = () => props.action.name || props.action.id;
     return () => h(
       'button',
       {
         type: 'button',
         class: 'dynamia-action-btn',
-        title: props.action.description,
+        title: name(),
+        'aria-label': name(),
         disabled: props.disabled || props.executing,
         onClick: () => emit('trigger', {}),
       },
@@ -39,7 +41,7 @@ export const VueButtonActionRenderer = defineComponent({
         props.action.icon
           ? h('i', { class: ['dynamia-action-icon', resolveIconClass(props.action.icon)], 'aria-hidden': 'true' })
           : null,
-        h('span', { class: 'dynamia-action-label' }, props.executing ? `${props.action.name}…` : props.action.name),
+        h('span', { class: 'dynamia-action-label' }, props.executing ? `${name()}…` : name()),
       ],
     );
   },

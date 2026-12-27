@@ -20,6 +20,8 @@ export interface ResolvedGroup {
   label?: string;
   /** Icon for the group */
   icon?: string;
+  /** The group starts collapsed (`collapse: true` in the descriptor) */
+  collapse?: boolean;
   /** Ordered list of rows in this group */
   rows: ResolvedRow[];
 }

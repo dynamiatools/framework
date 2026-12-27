@@ -91,6 +91,11 @@ public class CacheCrudService extends AbstractCrudService {
             case AbstractEntity<?> entity -> {
                 return entity.getClass().getSimpleName() + "-" + entity.getId();
             }
+            case QueryParameters params when params.getRestriction() != null -> {
+                QueryParameters unrestricted = params.clone();
+                unrestricted.setRestriction(null);
+                return toString(unrestricted) + "|" + toString(params.getRestriction());
+            }
             case Map<?, ?> map -> {
                 StringBuilder mapKey = new StringBuilder();
                 map.forEach((k, v) -> mapKey.append(k).append(":").append(toString(v)));

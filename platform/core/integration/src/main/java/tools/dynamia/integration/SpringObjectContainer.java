@@ -21,6 +21,7 @@ import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 import tools.dynamia.commons.LocaleProvider;
 import tools.dynamia.commons.Messages;
 import tools.dynamia.commons.TimeZoneProvider;
@@ -28,6 +29,7 @@ import tools.dynamia.commons.logger.LoggingService;
 import tools.dynamia.commons.logger.SLF4JLoggingService;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * Implementation of {@link ObjectContainer} for Spring-based applications.
@@ -120,6 +122,18 @@ public class SpringObjectContainer implements ObjectContainer, ApplicationContex
         Map<String, T> map = appContext.getBeansOfType(type);
         if (!map.isEmpty()) {
             beans.addAll(map.values());
+        }
+        return beans;
+    }
+
+    @Override
+    public <T> List<T> getObjects(Class<T> type, Predicate<Class<?>> classFilter) {
+        List<T> beans = new ArrayList<>();
+        for (String name : appContext.getBeanNamesForType(type)) {
+            Class<?> beanType = appContext.getType(name);
+            if (beanType != null && classFilter.test(ClassUtils.getUserClass(beanType))) {
+                beans.add(appContext.getBean(name, type));
+            }
         }
         return beans;
     }

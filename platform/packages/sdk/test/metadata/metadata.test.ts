@@ -9,6 +9,13 @@ describe('MetadataApi', () => {
     fetchMock = mockFetch(200, { name: 'Demo App', version: '1.0.0' });
     client = makeClient(fetchMock);
   });
+  it('findProviders() sends the declared type and field, encoded', async () => {
+    await client.metadata.findProviders('a.b.Gateway&x', 'gate way');
+    const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
+    expect(url.pathname).toBe('/apps/api/metadata/providers');
+    expect(url.searchParams.get('type')).toBe('a.b.Gateway&x');
+    expect(url.searchParams.get('field')).toBe('gate way');
+  });
   it('getApp() calls GET /apps/api/metadata', async () => {
     const result = await client.metadata.getApp();
     const [url] = fetchMock.mock.calls[0] as [string];

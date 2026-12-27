@@ -36,6 +36,9 @@ export class VueTableView extends TableView {
   /** Reactive initialized flag */
   readonly isInitialized: Ref<boolean> = ref(false);
 
+  /** Footer totals of the whole query, by field name */
+  readonly totals: Ref<Record<string, unknown>> = ref({});
+
   private readonly _columnsRef: Ref<ResolvedField[]> = ref([]);
 
   /** Reactive computed columns */
@@ -47,6 +50,16 @@ export class VueTableView extends TableView {
 
   override async initialize(): Promise<void> {
     this._columnsRef.value = FieldResolver.resolveFields(this.descriptor, this.entityMetadata);
+    // The default order of the descriptor (`id desc`, or a list) is applied by the server. Only when it is a single
+    // column is it also the state of the header, so the arrow shows it and a click reverses it.
+    const [orderBy, direction, ...more] = String(this.descriptor.params?.['orderBy'] ?? '').trim().split(/\s+/);
+    if (orderBy && more.length === 0 && (!direction || /^(asc|desc)$/i.test(direction))
+      && this._columnsRef.value.some(column => column.name === orderBy && column.resolvedVisible)) {
+      this.state.sortField = orderBy;
+      this.state.sortDir = direction?.toLowerCase() === 'desc' ? 'desc' : 'asc';
+      this.sortField.value = this.state.sortField;
+      this.sortDir.value = this.state.sortDir;
+    }
     this.isInitialized.value = true;
     this.state.initialized = true;
   }
@@ -62,6 +75,7 @@ export class VueTableView extends TableView {
       await super.load(params);
       this.rows.value = [...super.getRows()];
       this.pagination.value = super.getPagination();
+      this.totals.value = super.getTotals();
     } finally {
       this.isLoading.value = false;
     }

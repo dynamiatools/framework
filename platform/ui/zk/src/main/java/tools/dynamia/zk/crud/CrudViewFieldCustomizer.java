@@ -26,11 +26,29 @@ public class CrudViewFieldCustomizer implements FieldCustomizer {
 
     @Override
     public void customize(String viewTypeName, Field field) {
+        // Read before hiding: a field the descriptor declares hidden stays hidden in every client
+        boolean tab = isFormTab(viewTypeName, field) && (field.isVisible() || field.isSubview());
+
         if (field.getComponentClass() == CrudView.class) {
             field.setVisible(false);
         } else if (field.isCollection() && !field.getParams().containsKey(Viewers.PARAM_INPLACE)) {
             field.setVisible(false);
 
         }
+
+        if (tab) {
+            field.setSubview(true);
+        }
+    }
+
+    /**
+     * The form grid of ZK does not draw a child list, {@link CrudView} shows it as a tab. The descriptor is also served
+     * to other clients, which need to know the field is not really hidden.
+     */
+    private boolean isFormTab(String viewTypeName, Field field) {
+        return ("form".equals(viewTypeName) || "json-form".equals(viewTypeName))
+                && (field.getComponentClass() == CrudView.class || "crudview".equalsIgnoreCase(field.getComponent()))
+                && field.isCollection()
+                && !field.getParams().containsKey(Viewers.PARAM_INPLACE);
     }
 }

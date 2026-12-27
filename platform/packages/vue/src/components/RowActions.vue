@@ -62,11 +62,12 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import type { ActionMetadata, DynamiaClient } from '@dynamia-tools/sdk';
 import type { ActionExecutionErrorEvent, ActionExecutionEvent, View } from '@dynamia-tools/ui-core';
 import Actions from './Actions.vue';
 import { isDeleteCrudAction } from '../actions/crudActionUtils.js';
+import { useFloatingMenu } from '../composables/useFloatingMenu.js';
 
 /**
  * Actions of one table row: an edit button and a "more" menu with the rest of the actions the server published for the
@@ -109,7 +110,10 @@ const emit = defineEmits<{
 const MENU_WIDTH = 208;
 const trigger = ref<HTMLElement | null>(null);
 const menu = ref<HTMLElement | null>(null);
-const open = ref(false);
+const { isOpen: open, show, close } = useFloatingMenu(
+  target => !!(menu.value?.contains(target) || trigger.value?.contains(target)),
+  () => trigger.value?.focus(),
+);
 const mounted = ref(false);
 const position = ref<Record<string, string>>({});
 
@@ -120,7 +124,7 @@ async function toggle(): Promise<void> {
   }
   mounted.value = true;
   place();
-  open.value = true;
+  show();
   await nextTick();
   // Flip above the button when there is not enough room below.
   const box = trigger.value?.getBoundingClientRect();
@@ -128,10 +132,6 @@ async function toggle(): Promise<void> {
   if (box && box.bottom + height + 8 > window.innerHeight && box.top - height - 4 > 0) {
     position.value = { ...position.value, top: `${box.top - height - 4}px` };
   }
-  document.addEventListener('pointerdown', onOutside, true);
-  document.addEventListener('keydown', onKey, true);
-  window.addEventListener('scroll', close, true);
-  window.addEventListener('resize', close);
 }
 
 function place(): void {
@@ -140,33 +140,4 @@ function place(): void {
   const left = Math.max(8, Math.min(box.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8));
   position.value = { top: `${box.bottom + 4}px`, left: `${left}px`, width: `${MENU_WIDTH}px` };
 }
-
-function close(): void {
-  if (!open.value) return;
-  open.value = false;
-  document.removeEventListener('pointerdown', onOutside, true);
-  document.removeEventListener('keydown', onKey, true);
-  window.removeEventListener('scroll', close, true);
-  window.removeEventListener('resize', close);
-}
-
-function onOutside(event: Event): void {
-  const target = event.target as Node;
-  if (menu.value?.contains(target) || trigger.value?.contains(target)) return;
-  close();
-}
-
-function onKey(event: KeyboardEvent): void {
-  if (event.key !== 'Escape') return;
-  close();
-  trigger.value?.focus();
-}
-
-onBeforeUnmount(() => {
-  open.value = false;
-  document.removeEventListener('pointerdown', onOutside, true);
-  document.removeEventListener('keydown', onKey, true);
-  window.removeEventListener('scroll', close, true);
-  window.removeEventListener('resize', close);
-});
 </script>

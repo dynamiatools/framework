@@ -1,5 +1,9 @@
 package tools.dynamia.web.navigation;
 
+import tools.dynamia.navigation.Page;
+
+import java.util.List;
+
 /**
  * Functional interface for providing the base path for REST API endpoints.
  * <p>
@@ -62,4 +66,19 @@ public interface RestApiBasePathProvider {
      * @return the base API path, typically starting with "/" (e.g., "/api")
      */
     String getBaseApiPath();
+
+    /**
+     * Other base paths where CRUD pages are also published, for instance one behind the web session security chain for a
+     * same-origin frontend. Only the pages accepted by {@link #isPublished(String, Page)} are registered there.
+     */
+    default List<String> getAdditionalBasePaths() {
+        return List.of();
+    }
+
+    /**
+     * Whether the page is published under one of {@link #getAdditionalBasePaths()}.
+     */
+    default boolean isPublished(String basePath, Page page) {
+        return true;
+    }
 }

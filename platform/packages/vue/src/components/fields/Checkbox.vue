@@ -1,11 +1,12 @@
-<!-- Checkbox.vue: Boolean checkbox field component -->
+<!-- Checkbox.vue: Boolean checkbox field component.
+     A disabled control swallows the clicks: read-only ones ignore the pointer, so that a click on the cell of a list selects its row. -->
 <template>
   <label class="dynamia-checkbox-wrapper">
     <input
       :id="field.name"
       v-model="proxyValue"
       type="checkbox"
-      :disabled="readOnly"
+      :disabled="readOnly" :style="readOnly ? 'pointer-events: none' : undefined"
       class="dynamia-checkbox"
     />
     <span v-if="params?.['label']" class="dynamia-checkbox-label">{{ params['label'] }}</span>

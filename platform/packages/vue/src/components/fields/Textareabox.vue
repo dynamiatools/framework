@@ -9,6 +9,7 @@
     :rows="params?.rows as number ?? 4"
     :maxlength="params?.maxlength as number ?? undefined"
     class="dynamia-textareabox"
+    :style="params?.['height'] ? { height: String(params['height']) } : undefined"
   />
 </template>
 

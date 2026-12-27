@@ -5,7 +5,7 @@ import { View } from './View.js';
 import { ViewTypes } from './ViewType.js';
 import { FormView } from './FormView.js';
 import type { DataSetView } from './DataSetView.js';
-import { resolveDataSetView } from './DataSetViewRegistry.js';
+import { dataSetViewTypeOf, resolveDataSetView } from './DataSetViewRegistry.js';
 import type { TableView } from './TableView.js';
 import type { TreeView } from './TreeView.js';
 import type { CrudState, CrudMode } from '../types/state.js';
@@ -13,6 +13,9 @@ import type { ActionResolutionContext } from '../resolvers/ActionResolver.js';
 import { ActionResolver } from '../resolvers/ActionResolver.js';
 import type { CrudActionState, CrudActionStateAlias } from '../actions/crudActionState.js';
 import { crudModeToActionState, normalizeCrudActionState } from '../actions/crudActionState.js';
+
+/** Persists the entity of a {@link CrudView} being saved; it throws when the server rejects it. */
+export type CrudSaver = (mode: CrudMode, data: Record<string, unknown>) => Promise<void>;
 
 /**
  * CRUD view that orchestrates a {@link FormView} and a {@link DataSetView}.
@@ -42,7 +45,7 @@ export class CrudView extends View {
     this.state = { loading: false, error: null, initialized: false, mode: 'list' };
     this.formView = new FormView(descriptor, entityMetadata);
     this.dataSetView = resolveDataSetView(
-      String(descriptor.params['dataSetViewType'] ?? 'table'),
+      dataSetViewTypeOf(descriptor),
       descriptor,
       entityMetadata,
     );
@@ -195,6 +198,17 @@ export class CrudView extends View {
     this.emit('mode-change', 'list');
   }
 
+  private saver: CrudSaver | null = null;
+  private saving = false;
+
+  /**
+   * Sets who persists the entity on {@link save}. The view waits for it and stays in the form when it fails, so what
+   * the user typed is not lost.
+   */
+  setSaver(saver: CrudSaver | null): void {
+    this.saver = saver;
+  }
+
   /**
    * Save the current entity (create or update).
    * Validates, emits `'save'` and transitions mode to `'list'`.
@@ -203,8 +217,16 @@ export class CrudView extends View {
    */
   async save(): Promise<void> {
     if (!this.formView.validate()) return;
-    const data = this.formView.getValue();
-    this.emit('save', { mode: this.state.mode, data });
+    const data = this.formView.getSubmitValue();
+    const mode = this.state.mode;
+    if (this.saving) return;
+    this.saving = true;
+    try {
+      if (this.saver) await this.saver(mode, data as Record<string, unknown>);
+    } finally {
+      this.saving = false;
+    }
+    this.emit('save', { mode, data });
     this.state.mode = 'list';
     this.emit('mode-change', 'list');
   }

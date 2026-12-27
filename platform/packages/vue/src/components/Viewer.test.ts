@@ -121,10 +121,11 @@ describe('DynamiaViewer with the real table renderer', () => {
     });
     await vi.waitFor(() => expect(wrapper.find('.dynamia-table-grid').exists()).toBe(true));
 
-    const text = wrapper.find('.dynamia-table-grid').text();
-    expect(text).toContain('Name');
-    expect(text).toContain('Ana');
-    expect(text).toContain('1,500.00');
+    const text = () => wrapper.find('.dynamia-table-grid').text();
+    // the converted cell is drawn by a component loaded lazily
+    await vi.waitFor(() => expect(text()).toContain(new Intl.NumberFormat(undefined, { minimumFractionDigits: 2 }).format(1500)));
+    expect(text()).toContain('Name');
+    expect(text()).toContain('Ana');
     expect(wrapper.findAll('.dynamia-table-row')).toHaveLength(2);
   });
 });

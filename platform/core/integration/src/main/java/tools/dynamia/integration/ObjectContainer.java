@@ -17,6 +17,7 @@
 package tools.dynamia.integration;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 
 /**
@@ -69,4 +70,12 @@ public interface ObjectContainer {
      * @return the object instance, or null if not found
      */
     Object getObject(String name);
+
+    /**
+     * Objects of a type whose class passes the filter. Containers that build their objects on demand override this so
+     * the rejected ones are never created.
+     */
+    default <T> List<T> getObjects(Class<T> type, Predicate<Class<?>> classFilter) {
+        return getObjects(type).stream().filter(o -> classFilter.test(o.getClass())).toList();
+    }
 }

@@ -14,6 +14,7 @@ const BUILTIN: Record<string, Loader> = {
   [FieldComponents.Combobox]: () => import('./Combobox.vue'),
   [FieldComponents.Datebox]: () => import('./Datebox.vue'),
   [FieldComponents.Checkbox]: () => import('./Checkbox.vue'),
+  [FieldComponents.Timebox]: () => import('./Timebox.vue'),
   [FieldComponents.EntityPicker]: () => import('./EntityPicker.vue'),
   [FieldComponents.EntityRefPicker]: () => import('./EntityRefPicker.vue'),
   [FieldComponents.EntityRefMultiPicker]: () => import('./EntityRefMultiPicker.vue'),
@@ -23,6 +24,13 @@ const BUILTIN: Record<string, Loader> = {
   [FieldComponents.CoolLabel]: () => import('./CoolLabel.vue'),
   [FieldComponents.Link]: () => import('./Link.vue'),
   [FieldComponents.Textareabox]: () => import('./Textareabox.vue'),
+  [FieldComponents.Colorbox]: () => import('./Colorbox.vue'),
+  // The child records of a master-detail form
+  crudview: () => import('./CrudViewField.vue'),
+  [FieldComponents.ProviderPickerbox]: () => import('./ProviderPickerbox.vue'),
+  [FieldComponents.ProviderMultiPickerbox]: () => import('./ProviderMultiPickerbox.vue'),
+  [FieldComponents.Multipickerbox]: () => import('./Multipickerbox.vue'),
+  [FieldComponents.Viewer]: () => import('./EmbeddedViewer.vue'),
   // Basic versions of names a theme usually draws better (it registers its own in FieldComponentRegistry).
   rating: () => import('./Rating.vue'),
   switch: () => import('./Checkbox.vue'),
@@ -38,8 +46,9 @@ const BUILTIN: Record<string, Loader> = {
 const INPUT_ONLY = new Set<string>([
   FieldComponents.Textbox, FieldComponents.Intbox, FieldComponents.Longbox, FieldComponents.Decimalbox,
   FieldComponents.Spinner, FieldComponents.Doublespinner, FieldComponents.Combobox, FieldComponents.Datebox,
-  FieldComponents.Timebox, FieldComponents.Textareabox, FieldComponents.EntityPicker,
-  FieldComponents.EntityRefPicker, FieldComponents.EntityRefMultiPicker,
+  FieldComponents.Timebox, FieldComponents.Textareabox, FieldComponents.Colorbox, FieldComponents.EntityPicker,
+  FieldComponents.EntityRefPicker, FieldComponents.EntityRefMultiPicker, 'crudview', FieldComponents.ProviderPickerbox,
+  FieldComponents.ProviderMultiPickerbox, FieldComponents.Multipickerbox, FieldComponents.Viewer,
 ]);
 
 const asyncCache = new Map<Loader, Component>();

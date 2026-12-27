@@ -19,6 +19,7 @@ package tools.dynamia.integration;
 import tools.dynamia.commons.logger.LoggingService;
 import tools.dynamia.commons.logger.SLF4JLoggingService;
 
+import java.util.function.Predicate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -180,6 +181,20 @@ public class Containers {
         return objects;
     }
 
+
+    /**
+     * Finds the objects of a type whose class passes the filter, without creating the rejected ones where the container
+     * can avoid it.
+     */
+    public <T> Collection<T> findObjectsByClass(Class<T> type, Predicate<Class<?>> classFilter) {
+        List<T> objects = new ArrayList<>();
+        if (objectContainers != null) {
+            for (ObjectContainer oc : objectContainers.values()) {
+                objects.addAll(oc.getObjects(type, classFilter));
+            }
+        }
+        return objects;
+    }
 
     /**
      * Manually installs a new ObjectContainer into the facade.

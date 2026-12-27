@@ -141,6 +141,11 @@ public final class FilterConditions {
         if (value instanceof LocalDate d) return new GreaterEqualsThan(d);
         if (value instanceof LocalDateTime d) return new GreaterEqualsThan(d);
         if (value instanceof Date d) return new GreaterEqualsThan(d);
+        if (value instanceof LocalTime t) {
+            var condition = new GreaterEqualsThan();
+            condition.setValue(t);
+            return condition;
+        }
         throw refuse(name, "gte does not fit this field");
     }
 
@@ -150,6 +155,11 @@ public final class FilterConditions {
         if (value instanceof LocalDate d) return new LessEqualsThan(d);
         if (value instanceof LocalDateTime d) return new LessEqualsThan(d);
         if (value instanceof Date d) return new LessEqualsThan(d);
+        if (value instanceof LocalTime t) {
+            var condition = new LessEqualsThan();
+            condition.setValue(t);
+            return condition;
+        }
         throw refuse(name, "lte does not fit this field");
     }
 
@@ -229,6 +239,7 @@ public final class FilterConditions {
             if (type.isEnum()) return enumValue(name, type, text);
             if (type == LocalDate.class) return LocalDate.parse(text);
             if (type == LocalDateTime.class) return dateTime(text, edge);
+            if (type == LocalTime.class) return time(text, edge);
             if (type == Date.class) return Date.from(dateTime(text, edge).atZone(ZoneId.systemDefault()).toInstant());
         } catch (DateTimeParseException | NumberFormatException | ArithmeticException e) {
             throw refuse(name, "\"" + text + "\" is not a valid " + type.getSimpleName());
@@ -259,6 +270,15 @@ public final class FilterConditions {
             return edge == Edge.END ? date.atTime(LocalTime.MAX) : date.atStartOfDay();
         }
         return LocalDateTime.parse(text);
+    }
+
+    /** `HH:mm[:ss]`; the end of a range covers the whole minute or second it names. */
+    private static LocalTime time(String text, Edge edge) {
+        var time = LocalTime.parse(text);
+        if (edge != Edge.END || time.getNano() != 0) {
+            return time;
+        }
+        return text.length() == 5 ? time.withSecond(59).withNano(999_999_999) : time.withNano(999_999_999);
     }
 
     private static ValidationError refuse(String field, String message) {

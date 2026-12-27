@@ -524,7 +524,7 @@ public class ActivateAction extends AbstractCrudAction {
 ### Pattern: One action for ZK and for REST/JS front ends (headless)
 
 Write the action once, against the UI-neutral ports, and declare `@RunsOn(ActionRuntime.HEADLESS)` on the class. A ZK desktop runs it as always; a
-REST client (Vue, React, mobile) runs the same class through `/apps/api/metadata/entities/{id}/action/{action}`, and the
+REST client (Vue, React, mobile) runs the same class through `/apps/api/metadata/entities/{id}/action/{action}` (or, from a CrudPage, the [page endpoints](../design/HEADLESS_ACTIONS.md#actions-of-a-page)), and the
 questions the action asks (`UIMessages.showQuestion`, `showInput`) reach the client as steps of the action flow protocol.
 
 ```java
@@ -614,6 +614,57 @@ Implement `FlowRemoteAction` directly (the low level API, see
 [`SERVER_DRIVEN_ACTION_FLOWS.md`](../design/SERVER_DRIVEN_ACTION_FLOWS.md)) only for an action that exists for REST clients
 alone, needs a step the replay runtime does not produce yet (`DIALOG`, `REDIRECT`, `CALL`, `CUSTOM`), or cannot ask the same
 questions on every run.
+
+### Pattern: CRUD rules without a user interface
+
+Rules written in `CrudController` hooks only run in ZK screens. Put the business rules of an entity in a `CrudRules` bean
+instead: the ZK CRUD controller, the REST navigation API and the headless actions all apply it.
+
+```java
+@Component
+public class InvoiceRules implements CrudRules<Invoice> {
+
+    @Override
+    public Class<Invoice> getEntityClass() {
+        return Invoice.class;
+    }
+
+    @Override
+    public void onQuery(QueryParameters params) {   // lists and records reached by id
+        params.add("branch", Branches.current());
+    }
+
+    @Override
+    public void checkDelete(Invoice invoice) {      // one refused record stops a bulk delete
+        if (invoice.isPaid()) {
+            throw new ValidationError("A paid invoice cannot be deleted");   // 422 in REST
+        }
+    }
+}
+```
+
+| hook | when |
+|---|---|
+| `onQuery` | every list and every load by id; added with AND around the other conditions, strings compared by equality |
+| `onNew` | new records, and the defaults of `GET <page>/_context`; in a REST create it only fills what the client did not send |
+| `checkEdit` | before editing, on the stored record |
+| `checkDelete` | before deleting, on the stored record |
+| `beforeSave` / `afterSave` | around the write, in one transaction |
+| `write` | the create or update itself, same transaction; do not call `next` to save through your own service and return the stored entity |
+
+For example `public Invoice write(Invoice invoice, Supplier<Invoice> next) { return invoices.register(invoice); }`.
+
+`getOrder()` sorts several rules (the first `write` is the outermost); `appliesTo(CrudPage)` narrows them to a page, and is not asked when there is no page.
+
+Not covered: code that writes through `CrudService` directly, `/apps/api/crud-service`, entity references and pickers, and
+ZK controllers that override `query()` without using `getParams()`. A custom `CrudService` must honour
+`QueryParameters.getRestriction()` (`QueryBuilder` already does).
+
+### Entity references
+
+`/apps/api/metadata/entities/ref/{alias}` returns a reference only when every `RestNavigationAuthorizer` allows the entity
+behind it, and returns attributes only for `Referenceable` or `Mappable` entities. Cached references are kept apart per
+`ReferenceCacheScope` (the Hibernate tenant by default).
 
 ### Pattern 3: Conditional Actions
 

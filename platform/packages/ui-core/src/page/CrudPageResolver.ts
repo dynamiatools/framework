@@ -1,6 +1,8 @@
 // CrudPageResolver: resolves a NavigationNode of type "CrudPage" into entity metadata and view descriptor
 
+import { descriptorsForDevice } from '../utils/descriptors.js';
 import type {DynamiaClient, EntityMetadata, NavigationNode, ViewDescriptor} from '@dynamia-tools/sdk';
+import {dataSetViewTypeOf} from '../view/DataSetViewRegistry.js';
 
 // ── Known navigation page types ───────────────────────────────────────────────
 
@@ -64,6 +66,8 @@ export interface CrudPageContext {
      * Falls back to {@link descriptor} when no separate form descriptor exists.
      */
     formDescriptor: ViewDescriptor;
+    /** `view: entityfilters` of the entity, the fields of its advanced search */
+    filtersDescriptor?: ViewDescriptor;
 }
 
 // ── CrudPageResolver ──────────────────────────────────────────────────────────
@@ -107,7 +111,7 @@ export class CrudPageResolver {
      * @throws {Error} when `node.internalPath` is missing, no CrudPage is registered at that path,
      *   or no descriptor exists.
      */
-    static async resolve(node: NavigationNode, client: DynamiaClient): Promise<CrudPageContext> {
+    static async resolve(node: NavigationNode, client: DynamiaClient, device?: string): Promise<CrudPageContext> {
         if (!node.internalPath) {
             throw new Error(`CrudPage node "${node.id}" is missing "internalPath"`);
         }
@@ -117,7 +121,8 @@ export class CrudPageResolver {
         const entityMetadata = await client.metadata.getEntityByPath(virtualPath);
         const entityClass = entityMetadata.id;
 
-        const descriptors = await client.metadata.getEntityViews(entityClass);
+        // Without a device every view is the desktop one, whatever else the entity declares (ConceptoCajaTreeMobile…)
+        const descriptors = descriptorsForDevice(await client.metadata.getEntityViews(entityClass, device), device);
 
         // Prefer a descriptor explicitly typed "crud"; fall back to first available
         const chosen =
@@ -135,7 +140,7 @@ export class CrudPageResolver {
             descriptors.find(d => d.view?.toLowerCase() === 'form') ??
             chosen;
 
-        const dataSetViewType = String(chosen.params?.['dataSetViewType'] ?? 'table').toLowerCase();
+        const dataSetViewType = dataSetViewTypeOf(chosen).toLowerCase();
         const dataSetDescriptor =
             (dataSetViewType === 'tree'
                 ? descriptors.find(d => d.view?.toLowerCase() === 'tree' || d.view?.toLowerCase().includes('tree'))
@@ -145,8 +150,12 @@ export class CrudPageResolver {
             ?? descriptors.find(d => (d.fields?.length ?? 0) > 0 && d.view?.toLowerCase() !== 'form')
             ?? chosen;
 
+        // The fields of the advanced search, when the entity declares them
+        const filtersDescriptor = descriptors.find(d => d.view?.toLowerCase() === 'entityfilters');
+
         return {
             node,
+            ...(filtersDescriptor ? { filtersDescriptor } : {}),
             entityClass,
             virtualPath,
             entityMetadata,

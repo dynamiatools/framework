@@ -65,6 +65,8 @@ public class FlowTokenSigner {
     public static final String MAX_TOKEN_BYTES_PROPERTY = "dynamia.actions.flow.max-token-bytes";
     public static final int DEFAULT_MAX_TOKEN_BYTES = 16 * 1024;
 
+    private static final String SCOPE_CLAIM = "scp";
+
     private final SecretKey secretKey;
     private final Duration ttl;
     private final int maxTokenBytes;
@@ -96,7 +98,11 @@ public class FlowTokenSigner {
 
     /** Signs {@code payload}, producing an opaque token to hand to the client as {@code resumeToken}. */
     public String sign(FlowTokenPayload payload) {
-        String json = StringPojoParser.convertMapToJson(payload.toMap());
+        Map<String, Object> claims = payload.toMap();
+        if (FlowScope.current() != null) {
+            claims.put(SCOPE_CLAIM, FlowScope.current());
+        }
+        String json = StringPojoParser.convertMapToJson(claims);
         String encodedPayload = base64Encode(json.getBytes(StandardCharsets.UTF_8));
         String signature = hmac(encodedPayload);
         String token = encodedPayload + "." + signature;
@@ -140,6 +146,9 @@ public class FlowTokenSigner {
         FlowPrincipal caller = FlowPrincipal.current();
         if (!Objects.equals(payload.subject(), caller.subject()) || !Objects.equals(payload.tenant(), caller.tenant())) {
             throw new FlowTokenException("Flow token belongs to another user");
+        }
+        if (!Objects.equals(map.get(SCOPE_CLAIM), FlowScope.current())) {
+            throw new FlowTokenException("Flow token was issued elsewhere");
         }
         return payload;
     }

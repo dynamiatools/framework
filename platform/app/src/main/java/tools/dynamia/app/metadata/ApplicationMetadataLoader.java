@@ -19,6 +19,7 @@ import tools.dynamia.integration.sterotypes.Service;
 import tools.dynamia.viewers.ViewDescriptor;
 import tools.dynamia.viewers.ViewDescriptorFactory;
 
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -140,26 +141,16 @@ public class ApplicationMetadataLoader {
             descriptors.add(viewDescriptorFactory.getDescriptor(entityClass, "table"));
             descriptors.add(viewDescriptorFactory.getDescriptor(entityClass, "crud"));
         }
-        entity.setDescriptors(descriptors.stream().map(ViewDescriptorMetadata::new).toList());
+        // the factory keeps them in a set: screen first, and of those the one it would answer with, so no client depends
+        // on the load order
+        entity.setDescriptors(descriptors.stream()
+                .sorted(Comparator.comparing((ViewDescriptor d) -> !"screen".equals(d.getDevice()))
+                        .thenComparing(d -> viewDescriptorFactory.findDescriptor(entityClass, d.getDevice(), d.getViewTypeName()) != d)
+                        .thenComparing(d -> d.getViewTypeName() + " " + d.getDevice() + " " + d.getId()))
+                .map(ViewDescriptorMetadata::new).toList());
 
-        ActionLoader<CrudRemoteAction> loader = new ActionLoader<>(CrudRemoteAction.class);
-        List<Action> actions = new ArrayList<>(loader.load(action -> isApplicable(entityClass, action)));
-
-        // Local actions, by what each concrete class declares: HEADLESS ones are served by replay and replace a hand
-        // written remote action with the same id; FRONTEND ones are published without endpoint; the rest are not published
-        var locals = new ActionLoader<>(CrudAction.class)
-                .load(action -> ApplicableClass.isApplicable(entityClass, action.getApplicableClasses(), true));
-        var headless = locals.stream()
-                .filter(action -> ActionRuntimes.of(action) == ActionRuntime.HEADLESS)
-                .<Action>map(HeadlessCrudRemoteAction::new).toList();
-        var frontend = locals.stream()
-                .filter(action -> ActionRuntimes.of(action) == ActionRuntime.FRONTEND)
-                .<Action>map(action -> action).toList();
-        var publishedIds = headless.stream().map(Action::getId).collect(Collectors.toSet());
-        actions.removeIf(a -> publishedIds.contains(a.getId()));
-        actions.addAll(headless);
-        actions.addAll(frontend);
-        actions.sort(new ActionComparator());
+        // every action: this metadata is cached for all users, and whoever serves it filters by restrictions
+        List<Action> actions = loadEntityActions(entityClass, true);
 
         entity.setActions(actions
                 .stream().map(a -> {
@@ -173,6 +164,45 @@ public class ApplicationMetadataLoader {
 
         loadEnpoint(entity);
         return entity;
+    }
+
+    /**
+     * Loads the actions of an entity, as fresh as the container gives them.
+     *
+     * @param entityClass        the entity class
+     * @param ignoreRestrictions true to include the actions the {@code ActionRestriction}s deny, for a caller that checks
+     *                           them itself
+     * @return the remote actions of the class, plus its local {@code HEADLESS} actions wrapped as
+     * {@link HeadlessCrudRemoteAction} and its {@code FRONTEND} ones, sorted by position
+     */
+    public List<Action> loadEntityActions(Class entityClass, boolean ignoreRestrictions) {
+        ActionLoader<CrudRemoteAction> loader = new ActionLoader<>(CrudRemoteAction.class);
+        loader.setIgnoreRestrictions(ignoreRestrictions);
+        List<Action> actions = new ArrayList<>(loader.load(action -> isApplicable(entityClass, action)));
+
+        // Local actions, by what each concrete class declares: HEADLESS ones are served by replay and replace a hand
+        // written remote action with the same id; FRONTEND ones are published without endpoint; the rest are not published
+        // Filtered by class first: ZK actions cannot be instantiated in a REST request
+        var localLoader = new ActionLoader<>(CrudAction.class);
+        localLoader.setIgnoreRestrictions(ignoreRestrictions);
+        var locals = localLoader
+                .loadByClass(type -> ActionRuntimes.of(type, null) == ActionRuntime.HEADLESS
+                        || ActionRuntimes.of(type, null) == ActionRuntime.FRONTEND)
+                .stream()
+                .filter(action -> ApplicableClass.isApplicable(entityClass, action.getApplicableClasses(), true))
+                .toList();
+        var headless = locals.stream()
+                .filter(action -> ActionRuntimes.of(action) == ActionRuntime.HEADLESS)
+                .<Action>map(HeadlessCrudRemoteAction::new).toList();
+        var frontend = locals.stream()
+                .filter(action -> ActionRuntimes.of(action) == ActionRuntime.FRONTEND)
+                .<Action>map(action -> action).toList();
+        var publishedIds = headless.stream().map(Action::getId).collect(Collectors.toSet());
+        actions.removeIf(a -> publishedIds.contains(a.getId()));
+        actions.addAll(headless);
+        actions.addAll(frontend);
+        actions.sort(new ActionComparator());
+        return actions;
     }
 
     private boolean isApplicable(final Class targetClass, CrudRemoteAction crudAction) {

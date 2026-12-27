@@ -1,12 +1,12 @@
 <!-- Combobox.vue: Dropdown select field component.
-     - When field.enum === true, options are built from ENUM_CONSTANTS via resolveFieldEnumConstants.
-     - Otherwise options come from field.params['options'] / params['options'].
+     - Options come from field.params['options'] / params['options']; the server publishes the ones of CrudRules there.
+     - Without them, when field.enum === true, they are built from ENUM_CONSTANTS via resolveFieldEnumConstants.
      - The component always renders a native <select> (non-editable by design). -->
 <template>
   <select
     :id="field.name"
     v-model="proxyValue"
-    :disabled="readOnly"
+    :disabled="readOnly" :style="readOnly ? 'pointer-events: none' : undefined"
     :required="field.resolvedRequired"
     class="dynamia-combobox"
   >
@@ -43,15 +43,7 @@ const proxyValue = computed({
 });
 
 const options = computed<SelectOption[]>(() => {
-  // Priority 1: enum constants from field metadata (field.enum === true)
-  if (props.field.enum) {
-    const enumConstants = resolveFieldEnumConstants(props.field);
-    if (enumConstants.length > 0) {
-      return enumConstants.map(c => ({ value: c, label: c }));
-    }
-  }
-
-  // Priority 2: explicit options list from field.params or component params
+  // Priority 1: explicit options (declared, or published by the server), which may narrow an enum
   const rawOptions =
     props.field.params?.['options'] ??
     props.field.params?.['values'] ??
@@ -66,6 +58,7 @@ const options = computed<SelectOption[]>(() => {
     );
   }
 
-  return [];
+  // Priority 2: enum constants from field metadata (field.enum === true)
+  return props.field.enum ? resolveFieldEnumConstants(props.field).map(c => ({ value: c, label: c })) : [];
 });
 </script>

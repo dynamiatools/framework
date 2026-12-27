@@ -3,6 +3,11 @@
 export interface DynamiaClientConfig {
   /** Base URL of your Dynamia Platform instance, e.g. https://app.example.com */
   baseUrl: string;
+  /**
+   * Base path of the navigation REST resources (CRUD and config pages), `/api` by default. A same-origin frontend that signs
+   * in with the web session points it at the path the server publishes them under for that session.
+   */
+  restBasePath?: string;
   /** Bearer / JWT access token */
   token?: string;
   /** HTTP Basic username */

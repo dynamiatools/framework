@@ -47,6 +47,8 @@ export interface CrudRawResponse<T = unknown> {
      * (`@JsonInclude(JsonInclude.Include.NON_NULL)` in Java — field may be absent from JSON).
      */
     pageable: CrudPageable | null;
+    /** Footer totals of the whole query by field name, when the table descriptor declares footer functions */
+    totals?: Record<string, unknown>;
     /** Status string, typically `"OK"` */
     response: string;
 }
@@ -66,6 +68,8 @@ export interface CrudListResult<T = unknown> {
     pageSize: number;
     /** Total number of pages (`DataPaginator.pagesNumber`) */
     totalPages: number;
+    /** Footer totals of the whole query by field name */
+    totals?: Record<string, unknown>;
 }
 
 /**

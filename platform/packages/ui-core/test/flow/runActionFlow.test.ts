@@ -12,6 +12,19 @@ function flowResponse(s: ActionFlowStep): ActionExecutionResponse {
   return { status: s.type === 'DONE' ? 'SUCCESS' : 'PENDING', statusCode: 200, flow: s } as ActionExecutionResponse;
 }
 
+describe('runActionFlow on a page', () => {
+  it('passes the page on the first call and on the resume', async () => {
+    const replies = [flowResponse(step({ type: 'CONFIRM' })), flowResponse(step({ type: 'DONE' }))];
+    const execute = vi.fn(async () => replies.shift()!);
+    const handlers = { confirm: vi.fn(async () => true), showToast: vi.fn(() => '') };
+
+    await runActionFlow({ actions: { execute } } as never, action, {}, handlers, 'Book', { page: 'library/books' });
+
+    expect(execute.mock.calls.map(call => (call as unknown[])[2])).toEqual(
+      Array(2).fill({ className: 'Book', page: 'library/books' }));
+  });
+});
+
 function fakeClient(opts: {
   main: ActionExecutionResponse[];
   global?: Record<string, ActionExecutionResponse[]>;

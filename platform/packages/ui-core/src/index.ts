@@ -25,10 +25,11 @@ export { ViewTypes } from './view/ViewType.js';
 export type { EventHandler } from './view/View.js';
 export { View } from './view/View.js';
 export { DataSetView } from './view/DataSetView.js';
-export { DataSetViewRegistry, dataSetViewRegistry, registerDataSetView, resolveDataSetView } from './view/DataSetViewRegistry.js';
+export { DataSetViewRegistry, dataSetViewRegistry, dataSetViewTypeOf, registerDataSetView, resolveDataSetView } from './view/DataSetViewRegistry.js';
 export type { DataSetViewFactory } from './view/DataSetViewRegistry.js';
 export { FormView } from './view/FormView.js';
 export { TableView } from './view/TableView.js';
+export type { TableLoadResult } from './view/TableView.js';
 export { CrudView } from './view/CrudView.js';
 export { TreeView } from './view/TreeView.js';
 export type { TreeLoader } from './view/TreeView.js';
@@ -70,12 +71,18 @@ export type { FlowStepRenderer, FlowStepRendererRegistryClass } from './actions/
 
 // ── Utils ─────────────────────────────────────────────────────────────────────
 export {
-  currencyConverter, currencySimpleConverter, decimalConverter, dateConverter, dateTimeConverter,
-  entityDisplayLabel, resolveConverter, builtinConverters,
+  currencyConverter, currencySimpleConverter, decimalConverter, integerConverter, doubleConverter, percentConverter,
+  dateConverter, longDateConverter, dateTimeConverter, timeConverter, time12Converter,
+  entityDisplayLabel, recordName, resolveConverter, builtinConverters,
 } from './utils/converters.js';
-export { normalizeViewDescriptor, defineViewDescriptor } from './utils/descriptors.js';
+export { normalizeViewDescriptor, defineViewDescriptor, descriptorsForDevice } from './utils/descriptors.js';
 export type { ViewDescriptorInput, ViewFieldInput } from './utils/descriptors.js';
 export { resolveIconClass } from './utils/icons.js';
+export { getPath, setPath } from './utils/paths.js';
+export { childChanges, isChildCollectionField } from './utils/childCollections.js';
+export type { ChildChanges } from './utils/childCollections.js';
+export { splitValues, joinValues, toFieldOptions, withSelected } from './utils/multiValue.js';
+export type { FieldOption } from './utils/multiValue.js';
 export { requiredValidator, constraintValidator, builtinValidators } from './utils/validators.js';
 
 // ── Page resolvers ────────────────────────────────────────────────────────────

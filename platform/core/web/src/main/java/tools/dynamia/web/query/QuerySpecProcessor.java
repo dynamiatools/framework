@@ -22,14 +22,18 @@ import tools.dynamia.crud.query.QuerySpecLimits;
 
 import tools.dynamia.domain.ValidationError;
 import tools.dynamia.domain.util.QueryBuilder;
+import tools.dynamia.commons.ObjectOperations;
 import tools.dynamia.integration.Containers;
 import tools.dynamia.viewers.Field;
+import tools.dynamia.viewers.JsonViewDescriptorSerializer;
 import tools.dynamia.viewers.ViewDescriptor;
 import tools.dynamia.web.navigation.RestNavigationQuerySupport;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The one place where a {@link QuerySpec} becomes a query, so no operation can skip a rule: limits, then the
@@ -122,24 +126,60 @@ public final class QuerySpecProcessor {
      * @throws ValidationError when a field is not in the descriptor, is repeated, or a value is invalid
      */
     static void apply(QuerySpec spec, QueryBuilder query, ViewDescriptor descriptor, String alias) {
+        applyFilters(spec, query, descriptor, alias);
+        for (var sort : spec.sort()) {
+            Field field = field(descriptor, sort.field());
+            if (sort.dir() != null && !"asc".equalsIgnoreCase(sort.dir()) && !"desc".equalsIgnoreCase(sort.dir())) {
+                throw new ValidationError("Sort direction must be asc or desc", null, sort.field(), null);
+            }
+            query.orderBy(alias + "." + field.getName() + ("desc".equalsIgnoreCase(sort.dir()) ? " DESC" : " ASC"));
+        }
+    }
+
+    /**
+     * Adds only the filters and the search of {@code spec}, for a query over the same records that must not be sorted
+     * (the totals of a list). The spec has to be the one {@link #process} returned.
+     *
+     * @param spec       the query already checked
+     * @param query      the query to augment
+     * @param descriptor the whitelist of fields
+     * @param alias      alias of the entity in the query
+     */
+    public static void applyFilters(QuerySpec spec, QueryBuilder query, ViewDescriptor descriptor, String alias) {
         var seen = new HashSet<String>();
         for (var filter : spec.filters()) {
             Field field = field(descriptor, filter.field());
             if (!seen.add(filter.field())) {
                 throw new ValidationError("Filter on " + filter.field() + ": only one filter per field is accepted", null, filter.field(), null);
             }
-            query.and(field.getName(), FilterConditions.toCondition(field, filter));
+            // The alias is part of the key: a filter never takes the place of a condition of the page (or of whoever scopes
+            // queries by parameter name) on the same field, both apply.
+            Class<?> type = field.getFieldClass();
+            if (type != null && isEntity(type)) {
+                if (!Set.of("eq", "in", "isNull").contains(filter.op())) {
+                    throw new ValidationError("Filter on " + filter.field() + ": a reference is filtered with eq, in or isNull",
+                            null, filter.field(), null);
+                }
+                // by its id, so no record has to be loaded and the value is bound like any other
+                query.and(alias + "." + field.getName() + ".id", FilterConditions.toCondition(idType(type), filter));
+            } else {
+                query.and(alias + "." + field.getName(), FilterConditions.toCondition(field, filter));
+            }
         }
         if (spec.search() != null && !spec.search().isBlank()) {
             RestNavigationQuerySupport.applySearch(spec.search(), query, descriptor, alias);
         }
-        for (var sort : spec.sort()) {
-            Field field = field(descriptor, sort.field());
-            if (sort.dir() != null && !"asc".equalsIgnoreCase(sort.dir()) && !"desc".equalsIgnoreCase(sort.dir())) {
-                throw new ValidationError("Sort direction must be asc or desc", null, sort.field(), null);
-            }
-            query.orderBy(field.getName() + ("desc".equalsIgnoreCase(sort.dir()) ? " DESC" : " ASC"));
-        }
+    }
+
+    private static boolean isEntity(Class<?> type) {
+        return Arrays.stream(type.getAnnotations()).anyMatch(a -> "Entity".equals(a.annotationType().getSimpleName()));
+    }
+
+    private static Class<?> idType(Class<?> entityType) {
+        var id = ObjectOperations.getPropertyInfo(entityType, "id");
+        // a generic id (Serializable) is taken as the usual numeric one
+        return id == null || !Comparable.class.isAssignableFrom(id.getType()) && !id.getType().isPrimitive()
+                ? Long.class : id.getType();
     }
 
     /**
@@ -152,7 +192,8 @@ public final class QuerySpecProcessor {
 
     private static Field field(ViewDescriptor descriptor, String name) {
         Field field = name == null || descriptor == null ? null : descriptor.getField(name);
-        if (field == null || !field.isVisible()) {
+        // a write-only value (a password) is never sent, so it must not be probed by filtering or sorting either
+        if (field == null || !field.isVisible() || JsonViewDescriptorSerializer.isWriteOnly(field)) {
             throw new ValidationError("Unknown field " + name, null, name, null);
         }
         return field;

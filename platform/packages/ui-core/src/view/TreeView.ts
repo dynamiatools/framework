@@ -27,6 +27,8 @@ export class TreeView extends DataSetView {
   protected override state: TreeState;
 
   private _treeLoader?: TreeLoader;
+  private _searchQuery = '';
+  private _filters: Record<string, unknown> = {};
 
   constructor(descriptor: ViewDescriptor, entityMetadata: EntityMetadata | null = null) {
     super(ViewTypes.Tree, descriptor, entityMetadata);
@@ -87,6 +89,29 @@ export class TreeView extends DataSetView {
   }
 
   // ── Tree-specific API ─────────────────────────────────────────────────────
+
+  /** Loads the nodes that match the text; an empty one loads the whole tree again. The loader reads the text. */
+  async search(query: string): Promise<void> {
+    this._searchQuery = query;
+    await this.load();
+  }
+
+  /**
+   * Replaces the field filters of the advanced search (field name to value) and loads. Blank values are dropped, so an
+   * empty object shows the whole tree again. The loader reads them.
+   */
+  async setFilters(filters: Record<string, unknown>): Promise<void> {
+    this._filters = Object.fromEntries(
+      Object.entries(filters).filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== ''),
+    );
+    await this.load();
+  }
+
+  /** The field filters in use */
+  getFilters(): Record<string, unknown> { return this._filters; }
+
+  /** The text of the last search */
+  getSearchQuery(): string { return this._searchQuery; }
 
   /** Set the loader function that supplies flat tree nodes */
   setLoader(loader: TreeLoader): void { this._treeLoader = loader; }

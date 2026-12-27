@@ -1,6 +1,20 @@
-<!-- Intbox.vue: Integer number input field component -->
+<!-- Intbox.vue: Integer number input field component. On a String property it keeps the digits as text. -->
 <template>
   <input
+    v-if="isText"
+    :id="field.name"
+    :value="modelValue ?? ''"
+    type="text"
+    inputmode="numeric"
+    pattern="[0-9]*"
+    :placeholder="params?.['placeholder'] as string ?? ''"
+    :readonly="readOnly"
+    :required="field.resolvedRequired"
+    class="dynamia-intbox"
+    @input="onText"
+  />
+  <input
+    v-else
     :id="field.name"
     v-model.number="proxyValue"
     type="number"
@@ -25,7 +39,15 @@ const props = defineProps<{
   params?: Record<string, unknown>;
 }>();
 
-const emit = defineEmits<{ 'update:modelValue': [value: number] }>();
+const emit = defineEmits<{ 'update:modelValue': [value: number | string] }>();
+
+const isText = computed(() => ['java.lang.String', 'String'].includes(props.field.fieldClass ?? ''));
+
+function onText(event: Event) {
+  const input = event.target as HTMLInputElement;
+  input.value = input.value.replace(/\D/g, '');
+  emit('update:modelValue', input.value);
+}
 
 const proxyValue = computed({
   get: () => Number(props.modelValue ?? 0),

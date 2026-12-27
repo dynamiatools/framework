@@ -429,6 +429,7 @@ public class EntityFiltersPanel extends Borderlayout implements View {
 
     private Component buildDefaultComponent(Field field, PropertyInfo prop) {
         Component comp = (Component) ObjectOperations.newInstance(field.getComponentClass());
+        DefaultFieldCustomizer.applyComboboxDefaults(field, comp);
         ObjectOperations.setupBean(comp, field.getParams());
         return comp;
     }

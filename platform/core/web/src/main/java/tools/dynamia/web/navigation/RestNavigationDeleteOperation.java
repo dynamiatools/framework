@@ -19,6 +19,7 @@ package tools.dynamia.web.navigation;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import tools.dynamia.crud.CrudPage;
+import tools.dynamia.crud.CrudRuleSet;
 import tools.dynamia.navigation.PageNotFoundException;
 
 /**
@@ -54,12 +55,12 @@ public class RestNavigationDeleteOperation {
      */
     public ResponseEntity<String> delete(String path, Long id, HttpServletRequest request) {
         CrudPage page = ctx.findCrudPage(path);
+        ctx.verifyOperation(page, RestNavigationAuthorizer.Operation.DELETE);
         Class entityClass = page.getEntityClass();
 
-        Object result = ctx.getCrudService().find(entityClass, id);
-        if (result == null) {
-            throw new PageNotFoundException(entityClass.getSimpleName() + " with id " + id + " not found");
-        }
+        Object result = ctx.findInScope(page, id);
+
+        CrudRuleSet.of(entityClass, page).checkDelete(result);
 
         ctx.getCrudService().delete(entityClass, id);
         return RestNavigationContext.buildJsonResponse(RestNavigationContext.getJsonFormDescriptor(entityClass), result, "Deleted Successfully");

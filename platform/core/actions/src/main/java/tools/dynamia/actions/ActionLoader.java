@@ -24,6 +24,7 @@ import tools.dynamia.integration.ObjectMatcher;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * Utility class for loading, configuring, and controlling access to {@link Action} instances.
@@ -87,8 +88,19 @@ public class ActionLoader<T extends Action> {
      * @return a list of allowed and configured actions
      */
     public List<T> load(ObjectMatcher<T> matcher) {
+        return prepare(Containers.get().findObjects(targetActionClass, matcher));
+    }
+
+    /**
+     * Like {@link #load()}, only for the actions whose class passes the filter. The others are not instantiated, so
+     * actions that can only be created in a UI context do not break a request made outside it.
+     */
+    public List<T> loadByClass(Predicate<Class<?>> classFilter) {
+        return prepare(Containers.get().findObjectsByClass(targetActionClass, classFilter));
+    }
+
+    private List<T> prepare(Collection<T> allActions) {
         final var localizer = findDefaultLocalizedMessagesProvider();
-        Collection<T> allActions = Containers.get().findObjects(targetActionClass, matcher);
         List<T> actions = new ArrayList<>();
         for (T action : allActions) {
             if (isActionAllowed(action)) {
@@ -129,7 +141,8 @@ public class ActionLoader<T extends Action> {
     /**
      * Configures custom attributes for the given action using the attributes map.
      * <p>
-     * Properties are set using BeanUtils and additional attributes are merged into the action's attribute map.
+     * Properties are set using BeanUtils and additional attributes are merged into the action's attribute map. The
+     * configured maps belong to a view descriptor, so the action never keeps or modifies them.
      * </p>
      *
      * @param action the action to configure
@@ -139,10 +152,12 @@ public class ActionLoader<T extends Action> {
         if (actionAttributes != null) {
             @SuppressWarnings("unchecked") Map<String, Object> params = (Map<String, Object>) actionAttributes.get(action.getId());
             if (params != null) {
-                ObjectOperations.setupBean(action, params);
-                if (params.get("attributes") != null && params.get("attributes") instanceof Map) {
-                    //noinspection unchecked
-                    action.getAttributes().putAll((Map) params.get("attributes"));
+                // "attributes" is not set as a property: the action would keep the descriptor's map and write into it
+                var properties = new HashMap<>(params);
+                var attributes = properties.remove("attributes");
+                ObjectOperations.setupBean(action, properties);
+                if (attributes instanceof Map) {
+                    action.getAttributes().putAll((Map<String, Object>) attributes);
                 }
             }
         }

@@ -22,6 +22,7 @@ import tools.dynamia.integration.SimpleObjectContainer;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * An object container made of its own objects on top of a parent: a lookup asks its own objects first and then the
@@ -60,6 +61,15 @@ final class LayeredObjectContainer implements ObjectContainer {
         var all = new LinkedHashSet<T>(own.getObjects(type));
         if (parent != null) {
             all.addAll(parent.getObjects(type));
+        }
+        return new ArrayList<>(all);
+    }
+
+    @Override
+    public <T> List<T> getObjects(Class<T> type, Predicate<Class<?>> classFilter) {
+        var all = new LinkedHashSet<T>(own.getObjects(type, classFilter));
+        if (parent != null) {
+            all.addAll(parent.getObjects(type, classFilter));
         }
         return new ArrayList<>(all);
     }

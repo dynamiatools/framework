@@ -45,6 +45,7 @@ public final class ReplaySession {
     private String pagePath;
     private java.util.Map<String, Object> pageParams = java.util.Map.of();
     private boolean refreshRequested;
+    private boolean cancelled;
     private final java.util.Set<DownloadSource> inline = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private final List<String> consumedRefs = new ArrayList<>();
     private final List<String> consumedJobs = new ArrayList<>();
@@ -284,6 +285,16 @@ public final class ReplaySession {
     /** @return the parameters of the page the action opened */
     public java.util.Map<String, Object> pageParams() {
         return pageParams;
+    }
+
+    /** Records that the user backed out: answered no to a question with nothing to do on no, or gave no input. */
+    void cancel() {
+        cancelled = true;
+    }
+
+    /** @return whether the user cancelled a question of this pass */
+    public boolean cancelled() {
+        return cancelled;
     }
 
     /** Records that the view must be reloaded when the action ends. Ignored once the pass has stopped at a question. */

@@ -62,6 +62,16 @@ dataSetViewRegistry.register('tree',  (d, m) => new TreeView(d, m));
 
 // ── Convenience functions ─────────────────────────────────────────────────────
 
+/**
+ * The dataset view type a descriptor asks for: the param `dataSetViewType`, or `dataSetView: tree` as a ZK CRUD
+ * declares it (its other values are ZK view names and mean a table here).
+ */
+export function dataSetViewTypeOf(descriptor: ViewDescriptor): string {
+  const type = descriptor.params?.['dataSetViewType'];
+  if (type != null) return String(type);
+  return String(descriptor.params?.['dataSetView'] ?? '').toLowerCase() === 'tree' ? 'tree' : 'table';
+}
+
 /** Register a custom DataSetView factory for a given type name */
 export function registerDataSetView(type: string, factory: DataSetViewFactory): void {
   dataSetViewRegistry.register(type, factory);

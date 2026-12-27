@@ -16,12 +16,12 @@ describe('cellValue', () => {
   });
 
   it('applies params.converter (backend-style name) to the cell', () => {
-    expect(cellValue({ total: 1234.5 }, field('total', { converter: 'converters.Currency' }))).toBe('1,234.50');
+    expect(cellValue({ total: 1234.5 }, field('total', { converter: 'converters.Currency' }))).toBe(new Intl.NumberFormat(undefined, { minimumFractionDigits: 2 }).format(1234.5));
   });
 
   it('keeps the calendar day of a date-only value behind UTC', () => {
     process.env['TZ'] = 'America/Bogota';
-    expect(cellValue({ d: '2026-10-07' }, field('d', { converter: 'converters.Date' }))).toBe(new Date(2026, 9, 7).toLocaleDateString());
+    expect(cellValue({ d: '2026-10-07' }, field('d', { converter: 'converters.Date' }))).toBe(new Date(2026, 9, 7).toLocaleDateString(undefined, { dateStyle: 'medium' }));
   });
 
   it('shows the name of a referenced entity and ignores unknown converters', () => {

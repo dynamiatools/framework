@@ -36,58 +36,34 @@ export class LayoutEngine {
       groupedFields.get(key)!.push(field);
     }
 
-    // Build sections by scanning fields in declaration order.
-    //
-    // Named groups are emitted at the position of their FIRST field in the flat list,
-    // so the group header appears where the first group field would have been — matching
-    // the intent expressed in the YAML `fields:` order.
-    //
-    // Ungrouped fields that appear before, between, or after named groups form separate
-    // unnamed sections (no group header rendered). This keeps declaration order intact
-    // without mixing ungrouped and grouped fields into a single blob at the top or bottom.
+    // Same order as ZK's form renderers: every ungrouped field first, then the groups in the order the descriptor
+    // declares them (`fieldGroups`, by `index` when a customizer changed it). Groups the descriptor does not list
+    // (legacy `params.groups`) follow in the order of their first field.
+    const declared = [...(descriptor.fieldGroups ?? [])] as { name: string; index?: number; fields?: string[] }[];
+    declared.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    const groupNames = [...new Set([...declared.map(g => g.name), ...groupedFields.keys()])]
+      .filter(name => name && groupedFields.has(name));
+
     const groups: ResolvedGroup[] = [];
-    const emittedGroups = new Set<string>();
-    let pendingDefault: ResolvedField[] = [];
-    let defaultIdx = 0;
+    const ungrouped = groupedFields.get('');
+    if (ungrouped) groups.push({ name: '__default_0', rows: LayoutEngine._buildRows(ungrouped, columns) });
 
-    const flushDefault = () => {
-      if (pendingDefault.length > 0) {
-        groups.push({
-          name: `__default_${defaultIdx++}`,
-          rows: LayoutEngine._buildRows(pendingDefault, columns),
-        });
-        pendingDefault = [];
-      }
-    };
-
-    for (const field of fields) {
-      const groupName = field.group;
-
-      if (groupName && !emittedGroups.has(groupName)) {
-        // First occurrence of this named group → flush accumulated ungrouped fields first,
-        // then emit the complete group (all its fields collected earlier in one section).
-        flushDefault();
-        const allGroupFields = groupedFields.get(groupName) ?? [];
-        const groupParams = LayoutEngine._findGroupParams(descriptor, groupName);
-        const resolvedGroup: ResolvedGroup = {
-          name: groupName,
-          rows: LayoutEngine._buildRows(allGroupFields, columns),
-        };
-        const label = groupParams?.label ?? groupName;
-        if (label) resolvedGroup.label = label;
-        if (groupParams?.icon) resolvedGroup.icon = groupParams.icon;
-        groups.push(resolvedGroup);
-        emittedGroups.add(groupName);
-      } else if (!groupName) {
-        // Ungrouped field — accumulate into the current default section
-        pendingDefault.push(field);
-      }
-      // Fields belonging to an already-emitted group are skipped here
-      // (they were already added via allGroupFields above)
+    for (const groupName of groupNames) {
+      // In the order the group lists them
+      const order = declared.find(g => g.name === groupName)?.fields;
+      const position = (name: string) => order?.indexOf(name) ?? 0;
+      const groupFields = [...groupedFields.get(groupName)!].sort((a, b) => position(a.name) - position(b.name));
+      const groupParams = LayoutEngine._findGroupParams(descriptor, groupName);
+      const resolvedGroup: ResolvedGroup = {
+        name: groupName,
+        rows: LayoutEngine._buildRows(groupFields, columns),
+      };
+      const label = groupParams?.label ?? groupName;
+      if (label) resolvedGroup.label = label;
+      if (groupParams?.icon) resolvedGroup.icon = groupParams.icon;
+      if (groupParams?.collapse) resolvedGroup.collapse = true;
+      groups.push(resolvedGroup);
     }
-
-    // Flush any remaining ungrouped fields (those that appeared after all named groups)
-    flushDefault();
 
     // Update row/col indices on the resolved fields
     for (let gi = 0; gi < groups.length; gi++) {
@@ -119,7 +95,9 @@ export class LayoutEngine {
     let currentWidth = 0;
 
     for (const field of fields) {
-      const span = Math.min(field.gridSpan, columns);
+      // A child list is a table: without an explicit span it takes the whole row
+      const fullRow = field.resolvedComponent.toLowerCase() === 'crudview' && field.params?.['span'] === undefined;
+      const span = fullRow ? columns : Math.min(field.gridSpan, columns);
       if (currentWidth + span > columns && currentRow.length > 0) {
         rows.push({ fields: currentRow });
         currentRow = [];
@@ -133,15 +111,17 @@ export class LayoutEngine {
     return rows;
   }
 
-  private static _findGroupParams(descriptor: ViewDescriptor, groupName: string): { label?: string; icon?: string } | null {
+  private static _findGroupParams(descriptor: ViewDescriptor, groupName: string): { label?: string; icon?: string; collapse?: boolean } | null {
     if (!groupName) return null;
 
     // 1. Use the typed fieldGroups array (from Java ViewDescriptor.getFieldGroups())
     if (descriptor.fieldGroups?.length) {
       const fg = descriptor.fieldGroups.find((g: { name: string }) => g.name === groupName);
       if (fg) {
-        const result: { label?: string; icon?: string } = {};
-        if (fg.label !== undefined) result.label = fg.label;
+        const result: { label?: string; icon?: string; collapse?: boolean } = {};
+        if (fg.collapse) result.collapse = true;
+        const label = (fg as { localizedLabel?: string }).localizedLabel ?? fg.label;
+        if (label !== undefined) result.label = label;
         if (fg.icon !== undefined) result.icon = fg.icon;
         return result;
       }
@@ -152,7 +132,7 @@ export class LayoutEngine {
     if (groupsParam && typeof groupsParam === 'object') {
       const groups = groupsParam as Record<string, unknown>;
       const gp = groups[groupName];
-      if (gp && typeof gp === 'object') return gp as { label?: string; icon?: string };
+      if (gp && typeof gp === 'object') return gp as { label?: string; icon?: string; collapse?: boolean };
     }
     return null;
   }

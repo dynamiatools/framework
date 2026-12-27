@@ -24,24 +24,19 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 
-const inputType = computed(() => props.params?.['time'] ? 'datetime-local' : 'date');
+const inputType = computed(() => props.params?.['time'] || String(props.field.fieldClass ?? '').endsWith('LocalDateTime')
+  ? 'datetime-local' : 'date');
 
 const formattedValue = computed(() => {
   if (!props.modelValue) return '';
-  try {
-    let d: Date;
-    if (props.modelValue instanceof Date) {
-      d = props.modelValue;
-    } else if (typeof props.modelValue === 'string' || typeof props.modelValue === 'number') {
-      d = new Date(props.modelValue);
-    } else {
-      return String(props.modelValue);
-    }
-    if (isNaN(d.getTime())) return String(props.modelValue);
-    return inputType.value === 'datetime-local'
-      ? d.toISOString().slice(0, 16)
-      : d.toISOString().slice(0, 10);
-  } catch { return String(props.modelValue); }
+  const length = inputType.value === 'datetime-local' ? 16 : 10;
+  // A local date or date-time of the server is already what the input needs: converting it would shift it to UTC
+  if (typeof props.modelValue === 'string' && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$/.test(props.modelValue)) {
+    const local = length === 16 && props.modelValue.length === 10 ? `${props.modelValue}T00:00` : props.modelValue;
+    return local.slice(0, length);
+  }
+  const date = new Date(props.modelValue as string | number | Date);
+  return isNaN(date.getTime()) ? String(props.modelValue) : date.toISOString().slice(0, length);
 });
 
 function handleChange(event: Event) {

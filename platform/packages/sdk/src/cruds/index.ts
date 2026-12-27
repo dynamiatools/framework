@@ -1,4 +1,5 @@
 export { CrudResourceApi } from './crud-resource.js';
+export type { CrudContext, CrudOperations, CrudTreeNode } from './crud-resource.js';
 export { CrudServiceApi } from './crud-service.js';
 export type {
   CrudPageable,

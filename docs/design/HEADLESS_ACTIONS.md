@@ -57,6 +57,55 @@ Rules that make it safe:
 The entity class of an entity action comes from the URL (`EntityMetadata.getClassName()`), never from the client.
 Restrictions (`ActionRestrictions`), state checks and `ActionFilter`s apply as for any `RemoteAction`.
 
+## Actions of a page
+
+The entity endpoints (`/apps/api/metadata/entities/{id}/action/{action}`) know the entity, not the screen. A client that
+shows a `CrudPage` should use the page endpoints, which apply the rules of that page:
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /apps/api/metadata/pages/actions?page={virtualPath}` | the executable actions of the page's entity that the current user may run on it (`ActionMetadata`) |
+| `POST /apps/api/metadata/pages/actions/{action}?page={virtualPath}` | runs one; same `ActionExecutionRequest`/`ActionExecutionResponse` and flow protocol as the entity endpoint |
+
+- The page, and so the entity, come from the URL; the body's `dataType` is ignored.
+- Every record the request points to (`dataId`, `data.id`, `data.ids`, a list body; numeric ids only) is loaded in the scope of
+  the page. Fields in `data` are written like a REST `PATCH` of the page: read-only and tenant fields are left alone, and
+  references are checked with `RestNavigationAuthorizer`.
+- `actions.<ActionId>.enabled: false` in the entity's `crud` descriptor turns an action off.
+- A resume token is only valid on the page that issued it, and permission and scope are checked on every pass.
+- The built-in writes also need the page's `RestNavigationAuthorizer`s to allow them, decided by the class of the action:
+  `SaveAction` and its subclasses need `CREATE` without a record and `UPDATE` with one; `DeleteAction` and its
+  subclasses need `DELETE`. A resumed flow is judged by the request it started with. The list shows save when either
+  operation is allowed.
+- Failures are real statuses with an `ErrorResult` body: 400 bad request, 403 page, action or token not allowed, 404
+  page, action or record not found, 409 not applicable to the state, 422 `ValidationError`.
+
+### The entity endpoint when authorizers exist
+
+Without any `RestNavigationAuthorizer` the entity endpoint behaves as always. With one or more:
+
+- The built-in writes (`SaveAction`, `DeleteAction` and their subclasses) are refused with the usual "not allowed" body
+  (`statusCode` 403): without a page their rule cannot be evaluated. Use the page endpoints for them.
+- Every record the request or its token points to must pass `isReferenceAllowed`, with a null page. A refused record is
+  answered as one that does not exist.
+- References written through `data` pass the same check, and `data` is written like a REST `PATCH`.
+
+In `platform/packages`, this affects callers of `ActionsApi.executeEntity` (`sdk/src/metadata/actions.ts`) that run save
+or delete: `dispatchCrudSave`/`dispatchCrudDelete` (`vue/src/actions/crudActionDispatch.ts`) and `runActionFlow` when they
+have no page. They must send the CrudPage, so the action runs on the page endpoint.
+
+### Restrictions
+
+An `ActionRestriction` receives the action itself (for a headless one, the delegate, whose id is what permissions store).
+There is no current page in the session of a REST client, so ask `RemoteActionContext`: `isRemote()` tells a remote call
+from a screen, and `currentPage()` is the page of a page endpoint, or null on the entity and global endpoints. It is not
+inherited by background jobs.
+
+A restriction that returns `null` decides nothing; when none decides, the action is allowed, as `ActionLoader` does.
+
+The entity metadata (`GET /apps/api/metadata/entities...`) is cached with every action and filtered for each request, as a
+remote call without page.
+
 ## What is not done
 
 - `HeadlessCrudController` copies the save/delete flow of `zk.crud.CrudController`. Next step: extract it into one class both use.

@@ -232,4 +232,51 @@ class QuerySpecProcessorTest {
         var query = QueryBuilder.select().from(Invoice.class, "e");
         assertThrows(ValidationError.class, () -> QuerySpecProcessor.apply(bad, query, CONTEXT.descriptor(), "e"));
     }
+
+    @jakarta.persistence.Entity
+    public static class Bank {
+        private Long id;
+
+        public Long getId() { return id; }
+        public void setId(Long id) { this.id = id; }
+    }
+
+    public static class Transfer {
+        private Bank bank;
+        private java.time.LocalTime time;
+        private String password;
+
+        public Bank getBank() { return bank; }
+        public void setBank(Bank bank) { this.bank = bank; }
+        public java.time.LocalTime getTime() { return time; }
+        public void setTime(java.time.LocalTime time) { this.time = time; }
+        public String getPassword() { return password; }
+        public void setPassword(String password) { this.password = password; }
+    }
+
+    private static String transfer(QuerySpec spec) {
+        var descriptor = new DefaultViewDescriptor(Transfer.class, "json", true);
+        descriptor.getField("password").addParam("writeOnly", true);
+        var context = new QueryContext("transfers", Transfer.class, descriptor, QueryOperation.LIST);
+        var query = QueryBuilder.select().from(Transfer.class, "e");
+        QuerySpecProcessor.apply(QuerySpecProcessor.filter(context, spec, List.of()), query, descriptor, "e");
+        return query.toString();
+    }
+
+    @Test
+    void referencesAreFilteredByIdAndTimesByRange() {
+        var jpql = transfer(spec(f("bank", "eq", 3), f("time", "between", java.util.Arrays.asList("08:00", "17:30"))));
+
+        assertTrue(jpql.contains("e.bank.id = :"), jpql);
+        assertTrue(jpql.contains("e.time"), jpql);
+        assertThrows(ValidationError.class, () -> transfer(spec(f("bank", "like", "x"))));
+        assertThrows(ValidationError.class, () -> transfer(spec(f("bank.id", "eq", 3))));
+    }
+
+    @Test
+    void writeOnlyFieldsAreNeverFilteredNorSorted() {
+        assertThrows(ValidationError.class, () -> transfer(spec(f("password", "like", "a"))));
+        assertThrows(ValidationError.class,
+                () -> transfer(new QuerySpec(1, List.of(), null, List.of(new QuerySpec.Sort("password", "asc")), null, null)));
+    }
 }

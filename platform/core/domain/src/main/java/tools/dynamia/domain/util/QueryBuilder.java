@@ -24,6 +24,7 @@ import tools.dynamia.domain.query.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * A fluent API builder for constructing JPA query strings programmatically.
@@ -742,6 +743,25 @@ public class QueryBuilder implements Cloneable {
         };
     }
 
+    private static final Pattern NAMED_PARAMETER = Pattern.compile("(?<![:\\w]):(\\w+)");
+
+    /** The where clause, with the {@link QueryParameters#getRestriction() restriction} of the parameters around it. */
+    private String whereClause() {
+        String where = parse(wheres, " ");
+        QueryParameters restriction = queryParameters != null ? queryParameters.getRestriction() : null;
+        if (restriction != null) {
+            QueryBuilder restricted = QueryBuilder.fromParameters(type, var, restriction);
+            restricted.appendVarNameToFields = appendVarNameToFields;
+            restricted.build();
+            if (!restricted.wheres.isEmpty()) {
+                String condition = "(" + NAMED_PARAMETER.matcher(restricted.parse(restricted.wheres, " "))
+                        .replaceAll(":" + QueryParameters.RESTRICTION_PREFIX + "$1") + ")";
+                return "where " + (where.isEmpty() ? condition : "(" + where + ") and " + condition);
+            }
+        }
+        return getWhereWord() + SPACE + where;
+    }
+
     /**
      * Builds a SELECT query string including all configured clauses.
      * Processes fields, FROM clause, JOINs, WHERE conditions, GROUP BY, HAVING, and ORDER BY.
@@ -776,13 +796,12 @@ public class QueryBuilder implements Cloneable {
             from = FROM_WORD + SPACE + type.getName() + SPACE + AS + SPACE + var;
         }
 
-        String whereWord = getWhereWord();
         String parseGroups = groups.isEmpty() ? "" : " group by " + parse(groups, ", ");
         String parseHavings = havings.isEmpty() ? "" : " having " + parse(havings, ", ");
         String parseOrders = orders.isEmpty() ? "" : " order by " + parse(orders, ", ");
         String parseJoins = joins.isEmpty() ? "" : parse(joins, " ") + SPACE;
 
-        return (select + SPACE + from + SPACE + parseJoins + whereWord + SPACE + parse(wheres, " ") + parseGroups + parseHavings + parseOrders).trim();
+        return (select + SPACE + from + SPACE + parseJoins + whereClause() + parseGroups + parseHavings + parseOrders).trim();
     }
 
     /**
@@ -832,10 +851,9 @@ public class QueryBuilder implements Cloneable {
             from = SPACE + type.getName() + SPACE + AS + SPACE + var;
         }
 
-        String whereWord = getWhereWord();
         String parseJoins = joins.isEmpty() ? "" : parse(joins, " ") + SPACE;
 
-        return update + from + SPACE + parseJoins + "set" + SPACE + fieldList + SPACE + whereWord + SPACE + parse(wheres, " ");
+        return update + from + SPACE + parseJoins + "set" + SPACE + fieldList + SPACE + whereClause();
     }
 
     /**
@@ -856,10 +874,9 @@ public class QueryBuilder implements Cloneable {
             from = SPACE + type.getName() + SPACE + AS + SPACE + var;
         }
 
-        String whereWord = getWhereWord();
         String parseJoins = joins.isEmpty() ? "" : parse(joins, " ") + SPACE;
 
-        return delete + SPACE + FROM_WORD + from + SPACE + parseJoins + whereWord + SPACE + parse(wheres, " ");
+        return delete + SPACE + FROM_WORD + from + SPACE + parseJoins + whereClause();
     }
 
     /**
@@ -939,12 +956,11 @@ public class QueryBuilder implements Cloneable {
      */
     public String createProjection(String function, String field) {
         build();
-        String whereWord = getWhereWord();
         String varName = getVarName();
 
         String projection = "select " + function + "(" + varName + field + ") ";
         String parseJoins = joins.isEmpty() ? "" : parse(joins, " ") + SPACE;
-        return projection + from + SPACE + parseJoins + whereWord + SPACE + parse(wheres, " ");
+        return projection + from + SPACE + parseJoins + whereClause();
     }
 
     /**

@@ -18,6 +18,8 @@ export interface CrudActionDispatchContext {
   entityMetadata: EntityMetadata | null | undefined;
   /** Entity class name, passed as `dataType`/`className` to the action execution request. */
   entityClass: string | null;
+  /** Virtual path of the CrudPage when `entityMetadata.actions` come from the page: they run against its endpoint. */
+  page?: string;
   /** Feedback primitives {@link runActionFlow} needs to render CONFIRM/INPUT/DIALOG/... steps. */
   handlers: FlowStepHandlers;
 }
@@ -33,21 +35,25 @@ export async function dispatchCrudSave(
   ctx: CrudActionDispatchContext,
   mode: 'create' | 'edit',
   data: Record<string, unknown>,
-): Promise<void> {
+  /** Tree CRUD: id of the record the new one goes under; the server sets it */
+  parent?: string,
+): Promise<unknown> {
   const saveAction = ctx.entityMetadata?.actions?.find(isSaveCrudAction);
   if (saveAction) {
-    const request: ActionExecutionRequest = { data, ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}) };
-    await runActionFlow(ctx.client, saveAction, request, ctx.handlers, ctx.entityClass);
-    return;
+    const request: ActionExecutionRequest = {
+      data,
+      ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}),
+      ...(parent !== undefined ? { params: { parent } } : {}),
+    };
+    const response = await runActionFlow(ctx.client, saveAction, request, ctx.handlers, ctx.entityClass, ctx.page);
+    // the stored record, as the REST path returns it
+    return (response.data as { entity?: unknown } | null | undefined)?.entity;
   }
 
-  if (mode === 'create') {
-    await ctx.api.create(data);
-  } else {
-    const id = data['id'] as string | number | undefined;
-    if (id == null) throw new Error('Cannot update entity: "id" field is missing');
-    await ctx.api.update(id, data);
-  }
+  if (mode === 'create') return parent !== undefined ? ctx.api.create(data, { parent }) : ctx.api.create(data);
+  const id = data['id'] as string | number | undefined;
+  if (id == null) throw new Error('Cannot update entity: "id" field is missing');
+  return ctx.api.update(id, data);
 }
 
 /**
@@ -61,7 +67,7 @@ export async function dispatchCrudDelete(
   const deleteAction = ctx.entityMetadata?.actions?.find(isDeleteCrudAction);
   if (deleteAction) {
     const request: ActionExecutionRequest = { dataId: String(id), ...(ctx.entityClass !== null ? { dataType: ctx.entityClass } : {}) };
-    await runActionFlow(ctx.client, deleteAction, request, ctx.handlers, ctx.entityClass);
+    await runActionFlow(ctx.client, deleteAction, request, ctx.handlers, ctx.entityClass, ctx.page);
     return;
   }
 

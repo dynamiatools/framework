@@ -27,18 +27,30 @@
       <button
           v-if="!readOnly"
           type="button"
-          class="dynamia-entity-ref-picker-btn dynamia-entity-ref-picker-edit"
-          aria-label="Change selection"
-          @click="startSearch"
-      >✎
-      </button>
-      <button
-          v-if="!readOnly"
-          type="button"
           class="dynamia-entity-ref-picker-btn dynamia-entity-ref-picker-clear"
           aria-label="Clear selection"
           @click="handleClear"
       >✕
+      </button>
+      <button
+          v-if="!readOnly && hasArrow"
+          type="button"
+          class="dynamia-entity-ref-picker-btn dynamia-entity-ref-picker-arrow"
+          :aria-label="crudLabels.showOptions"
+          :title="crudLabels.showOptions"
+          @mousedown.prevent
+          @click="openChoices"
+      >
+        <span aria-hidden="true">▾</span>
+      </button>
+      <button
+          v-if="!readOnly"
+          type="button"
+          class="dynamia-entity-ref-picker-btn dynamia-entity-ref-picker-edit dynamia-entity-ref-picker-open"
+          aria-label="Change selection"
+          @click="startSearch"
+      >
+        <i class="dynamia-action-icon fa fa-search" aria-hidden="true" />
       </button>
     </div>
 
@@ -73,6 +85,28 @@
           @click="cancelSearch"
       >✕
       </button>
+      <button
+          v-if="!readOnly && hasArrow"
+          type="button"
+          class="dynamia-entity-ref-picker-btn dynamia-entity-ref-picker-arrow"
+          :aria-label="crudLabels.showOptions"
+          :title="crudLabels.showOptions"
+          @mousedown.prevent
+          @click="openChoices"
+      >
+        <span aria-hidden="true">▾</span>
+      </button>
+      <button
+          v-if="!readOnly"
+          type="button"
+          class="dynamia-entity-ref-picker-btn dynamia-entity-ref-picker-open"
+          :aria-label="crudLabels.search"
+          :title="crudLabels.search"
+          @mousedown.prevent
+          @click="openChoices"
+      >
+        <i class="dynamia-action-icon fa fa-search" aria-hidden="true" />
+      </button>
     </div>
 
     <!-- ── Results dropdown ── -->
@@ -87,7 +121,7 @@
           class="dynamia-entity-ref-picker-empty"
           role="option"
           aria-disabled="true"
-      >No results found
+      >{{ crudLabels.empty }}
       </li>
       <li
           v-for="(item, index) in results"
@@ -110,6 +144,8 @@
 </template>
 
 <script setup lang="ts">
+import { useCrudOptions } from '../../composables/useCrudOptions.js';
+import { hasDropdownArrow } from './pickerArrow.js';
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
 import type {ResolvedField} from '@dynamia-tools/ui-core';
 import {useDynamiaClient} from '../../composables/useDynamiaClient.js';
@@ -132,7 +168,10 @@ const searchText = ref('');
 const results = ref<EntityReference[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
+const { labels: crudLabels } = useCrudOptions();
 const isSearching = ref(false);
+/** The choices were opened with the magnifier: they show without typing */
+const browsing = ref(false);
 const highlightIndex = ref(-1);
 const inputRef = ref<HTMLInputElement | null>(null);
 
@@ -145,13 +184,15 @@ const fieldParams = computed<Record<string, unknown>>(() => ({
   ...props.field.params,
 }));
 
-const placeholder = computed(() => String(fieldParams.value['placeholder'] ?? 'Search…'));
+const placeholder = computed(() => String(fieldParams.value['placeholder'] ?? crudLabels.search));
 const displayField = computed(() => String(fieldParams.value['displayField'] ?? 'name'));
 const valueField = computed(() => String(fieldParams.value['valueField'] ?? 'id'));
 const minChars = computed(() => Number(fieldParams.value['minChars'] ?? 2));
 const debounceMs = computed(() => Number(fieldParams.value['debounce'] ?? 300));
 const entityAlias = computed(() => fieldParams.value['entityAlias'] as string | undefined);
 
+
+const hasArrow = computed(() => hasDropdownArrow(props.field));
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 function getItemId(item: unknown): unknown {
@@ -175,7 +216,7 @@ const selectedDisplay = computed<string>(() => {
 
 const showDropdown = computed(() =>
     isSearching.value &&
-    searchText.value.length >= minChars.value &&
+    (browsing.value || searchText.value.length >= minChars.value) &&
     (results.value.length > 0 || loading.value)
 );
 
@@ -209,6 +250,8 @@ async function performSearch(query: string) {
 
 // ── Event handlers ────────────────────────────────────────────────────────
 function handleInput() {
+  browsing.value = false;
+  isSearching.value = true; // the list only shows while searching, also the first time
   highlightIndex.value = -1;
   results.value = [];
   error.value = null;
@@ -242,7 +285,15 @@ function startSearch() {
   nextTick(() => inputRef.value?.focus());
 }
 
+function openChoices() {
+  startSearch();
+  browsing.value = true;
+  if (debounceTimer) clearTimeout(debounceTimer);
+  void performSearch(searchText.value);
+}
+
 function cancelSearch() {
+  browsing.value = false;
   isSearching.value = false;
   searchText.value = '';
   results.value = [];

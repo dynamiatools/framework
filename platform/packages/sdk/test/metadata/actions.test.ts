@@ -11,6 +11,34 @@ describe('ActionsApi', () => {
     expect(init.method).toBe('POST');
   });
 
+  it('listPage() sends the page as an encoded query parameter', async () => {
+    const fetchMock = mockFetch(200, [{ id: 'approve', name: 'Approve' }]);
+    const actions = await makeClient(fetchMock).actions.listPage('library/my books&x');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new URL(url).pathname).toBe('/apps/api/metadata/pages/actions');
+    expect(new URL(url).searchParams.get('page')).toBe('library/my books&x');
+    expect(init.method).toBe('GET');
+    expect(actions).toHaveLength(1);
+  });
+
+  it('execute() with a page uses the page endpoint and keeps the page out of the body', async () => {
+    const fetchMock = mockFetch(200, { status: 'SUCCESS', statusCode: 200 });
+    await makeClient(fetchMock).actions.execute(
+      { id: 'approve', name: 'Approve', type: 'CrudAction' },
+      { dataId: '1' },
+      { page: 'library/books', className: 'Book' },
+    );
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://app.example.com/apps/api/metadata/pages/actions/approve?page=library%2Fbooks');
+    expect(JSON.parse(init.body as string)).toEqual({ dataId: '1' });
+  });
+
+  it.each([403, 404, 409, 422])('a %i of the page endpoint is a DynamiaApiError with the server message', async (status) => {
+    const client = makeClient(mockFetch(status, { message: 'Nope' }));
+    await expect(client.actions.executePage('library/books', 'approve'))
+      .rejects.toMatchObject({ name: 'DynamiaApiError', status, message: 'Nope' });
+  });
+
   it('execute() uses the global endpoint for plain Action metadata', async () => {
     const fetchMock = mockFetch(200, { data: null, status: 'SUCCESS', statusCode: 200 });
     const client = makeClient(fetchMock);
